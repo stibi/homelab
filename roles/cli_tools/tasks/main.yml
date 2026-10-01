@@ -3,9 +3,10 @@
 #
 # Separate from the kubernetes/talos roles because those tools publish bare
 # binaries, while these are archives — and the tools lay their archives out
-# differently: gh nests under a versioned directory, glab under bin/, some put
-# the binary at the archive root, and age ships a small command suite. Hence
-# the per-tool archive_path and optional additional_archive_paths.
+# differently: gh nests under a versioned directory, glab under bin/, Helm
+# under an architecture directory, some put the binary at the archive root,
+# and age ships a small command suite. Hence the per-tool archive_path and
+# optional additional_archive_paths.
 #
 # Version is not taken on faith either: each tool is asked what it is before
 # anything downloads, so a re-run is a no-op and a version bump reinstalls.

@@ -20,7 +20,7 @@ roles/
   kubernetes/                     kubectl + kubie, kubeconfig layout
   talos/                          talosctl + omnictl
   asdf/                           asdf plugins and pinned versions (pre-commit)
-  cli_tools/                      gh, glab, cue, age, flux and k9s release archives
+  cli_tools/                      gh, glab, cue, age, flux, Helm, k9s and kubecolor
   codex/                          OpenAI Codex CLI
   krr/                            Robusta KRR (PyInstaller bundle)
   hunk/                           hunk, compiled from source (CPU has no AVX2)
@@ -123,7 +123,7 @@ They are pinned rather than fetched at run time on purpose — fetching the
 checksum from the same place as the binary would verify nothing. Pinning them
 in git is what makes the download meaningful and the build reproducible.
 
-## Upgrading the CLI tools (gh, glab, cue, age, flux, k9s, kubecolor)
+## Upgrading the CLI tools (gh, glab, cue, age, flux, Helm, k9s, kubecolor)
 
 All are pinned release tarballs in the `cli_tools` list in
 `inventory/group_vars/workstations.yml`.
@@ -132,24 +132,28 @@ All are pinned release tarballs in the `cli_tools` list in
 make cli-latest
 ```
 
-That prints upgrade data for `gh`, `glab`, `cue`, `age`, `flux` and
+That prints upgrade data for `gh`, `glab`, `cue`, `age`, `flux`, `helm` and
 `kubecolor`. Paste it
 in, along with the version inside `url` and `archive_path` where applicable.
 
 Things that bite when bumping these:
 
 - **Each tool lays its tarball out differently**, which is what `archive_path`
-  records: `gh` nests under a versioned directory, `glab` under `bin/`, `cue`
-  and `flux` put the binary at the archive root, and `age` ships `age-keygen`
-  beside its primary binary. `gh`'s path contains the version, so it must be
-  bumped in two places.
+  records: `gh` nests under a versioned directory, `glab` under `bin/`, Helm
+  under an architecture directory, `cue` and `flux` put the binary at the
+  archive root, and `age` ships `age-keygen` beside its primary binary. `gh`'s
+  path contains the version, so it must be bumped in two places.
 - **`cue` publishes no checksums file** — its sha256 has to be computed by
   hand (`make cli-latest` prints the command). It is also the only one whose
   tarball name carries a `v` prefix.
 - **`cue` has no `--version` flag**; it is `cue version`. That is why
   `version_args` is per-tool.
-- `gh`, `glab`, `flux` and `age` are pinned for amd64 and arm64; `cue` is
-  amd64 only.
+- `gh`, `glab`, `flux`, `age`, `helm`, `k9s` and `kubecolor` are pinned for
+  amd64 and arm64; `cue` is amd64 only.
+
+Helm follows the current stable Helm 4 line. Check its
+[version-skew table](https://helm.sh/docs/topics/version_skew/) before bumping:
+Helm 4.3 supports Kubernetes 1.34 through 1.37.
 
 `kubecolor` supplies the colour layer for `kubectl`. The shell aliases
 `kubectl` to it and sets Catppuccin Latte or Mocha colours from the same

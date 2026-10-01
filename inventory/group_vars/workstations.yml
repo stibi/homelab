@@ -217,7 +217,8 @@ asdf_tools:
 # on a missing pin rather than silently building a bad URL.
 #
 # gh and glab ARE in Debian 13, but far behind: gh 2.46.0 vs 2.97.0 upstream,
-# glab 1.53.0 vs 1.113.0. cue and flux are not packaged at all.
+# glab 1.53.0 vs 1.113.0. cue and flux are not packaged at all. Helm comes
+# from upstream so the workstation tracks the supported Helm 4 release line.
 #
 # version_args differ per tool and were checked against the real binaries:
 # cue has no --version flag at all, it is `cue version`.
@@ -277,6 +278,17 @@ cli_tools:
     sha256:
       amd64: c2c397a52930f52d2005c01d276116b059d062de379386d58e98115380a766a2
       arm64: dcab945f8d8658662fa1db93e150a602ba1f91da367a82e099bd65595fc7c62c
+
+  # Helm publishes a checksum beside each release archive. Helm 4.3 uses the
+  # Kubernetes 1.37 client and supports clusters from 1.34 through 1.37.
+  - name: helm
+    version: 4.3.0
+    url: https://get.helm.sh/helm-v4.3.0-linux-{{ cli_tools_arch }}.tar.gz
+    archive_path: linux-{{ cli_tools_arch }}/helm
+    version_args: version --short
+    sha256:
+      amd64: 86584a54def73570558f66f5111cc53dfed56689637ae32c1201205d494f54fb
+      arm64: 31c5794dd55c66a51e6b7d2e2ac7a114ae8b1de41ff1d9ba51748ac973b06a08
 
   # Note the capital L in "Linux" — k9s is the only one here that capitalises
   # it, and the lowercase spelling 404s. Its version flag is `version --short`,

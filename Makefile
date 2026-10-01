@@ -60,6 +60,13 @@ cli-latest: ## Print current CLI-tool versions and checksums, for pinning
 	for arch in amd64 arm64; do \
 	  echo "  $$arch: $$(curl -sL https://github.com/FiloSottile/age/releases/download/v$$V/age-v$${V}-linux-$$arch.tar.gz | sha256sum | cut -d' ' -f1)"; \
 	done; \
+	V=$$(curl -sL https://api.github.com/repos/helm/helm/releases/latest \
+	     | sed -n 's/.*"tag_name": "v\{0,1\}\([^"]*\)".*/\1/p'); \
+	echo "helm $$V"; \
+	for arch in amd64 arm64; do \
+	  curl -sL https://get.helm.sh/helm-v$${V}-linux-$$arch.tar.gz.sha256sum \
+	    | sed 's/^/  /'; \
+	done; \
 	V=$$(curl -sL https://api.github.com/repos/kubecolor/kubecolor/releases/latest \
 	     | sed -n 's/.*"tag_name": "v\{0,1\}\([^"]*\)".*/\1/p'); \
 	echo "kubecolor $$V"; \

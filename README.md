@@ -157,7 +157,7 @@ Helm 4.3 supports Kubernetes 1.34 through 1.37.
 
 `kubecolor` supplies the colour layer for `kubectl`. The shell aliases
 `kubectl` to it and sets Catppuccin Latte or Mocha colours from the same
-terminal appearance detection used by bat, tig, hunk and the prompt. Upstream
+terminal appearance detection used by bat, tig and the prompt. Upstream
 does not auto-detect light and dark backgrounds itself.
 
 Both `gh` and `glab` exist in Debian 13, but lag badly — 2.46.0 vs 2.97.0 and

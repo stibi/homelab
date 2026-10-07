@@ -20,7 +20,7 @@ roles/
   kubernetes/                     kubectl + kubie, kubeconfig layout
   talos/                          talosctl + omnictl
   asdf/                           asdf plugins and pinned versions (pre-commit)
-  cli_tools/                      gh, glab, cue, age, flux, Helm, k9s and kubecolor
+  cli_tools/                      gh, glab, cue, age, flux, Helm, Kustomize, k9s and kubecolor
   codex/                          OpenAI Codex CLI
   krr/                            Robusta KRR (PyInstaller bundle)
   hunk/                           hunk, compiled from source (CPU has no AVX2)
@@ -123,7 +123,7 @@ They are pinned rather than fetched at run time on purpose — fetching the
 checksum from the same place as the binary would verify nothing. Pinning them
 in git is what makes the download meaningful and the build reproducible.
 
-## Upgrading the CLI tools (gh, glab, cue, age, flux, Helm, k9s, kubecolor)
+## Upgrading the CLI tools (gh, glab, cue, age, flux, Helm, Kustomize, k9s, kubecolor)
 
 All are pinned release tarballs in the `cli_tools` list in
 `inventory/group_vars/workstations.yml`.
@@ -132,8 +132,8 @@ All are pinned release tarballs in the `cli_tools` list in
 make cli-latest
 ```
 
-That prints upgrade data for `gh`, `glab`, `cue`, `age`, `flux`, `helm` and
-`kubecolor`. Paste it
+That prints upgrade data for `gh`, `glab`, `cue`, `age`, `flux`, `helm`,
+`kustomize` and `kubecolor`. Paste it
 in, along with the version inside `url` and `archive_path` where applicable.
 
 Things that bite when bumping these:
@@ -148,12 +148,16 @@ Things that bite when bumping these:
   tarball name carries a `v` prefix.
 - **`cue` has no `--version` flag**; it is `cue version`. That is why
   `version_args` is per-tool.
-- `gh`, `glab`, `flux`, `age`, `helm`, `k9s` and `kubecolor` are pinned for
-  amd64 and arm64; `cue` is amd64 only.
+- `gh`, `glab`, `flux`, `age`, `helm`, `kustomize`, `k9s` and `kubecolor` are
+  pinned for amd64 and arm64; `cue` is amd64 only.
 
 Helm follows the current stable Helm 4 line. Check its
 [version-skew table](https://helm.sh/docs/topics/version_skew/) before bumping:
 Helm 4.3 supports Kubernetes 1.34 through 1.37.
+
+The standalone `kustomize` binary is intentionally installed alongside
+`kubectl`. It can be invoked directly and follows upstream Kustomize releases,
+instead of being tied to the older version embedded behind `kubectl kustomize`.
 
 `kubecolor` supplies the colour layer for `kubectl`. The shell aliases
 `kubectl` to it and sets Catppuccin Latte or Mocha colours from the same

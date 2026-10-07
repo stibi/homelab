@@ -210,10 +210,10 @@ asdf_tools:
 
 # --- cli_tools role ----------------------------------------------------
 
-# Release tarballs, pinned and checksum-verified. gh, glab, flux and age are
-# pinned for both arches; cue is amd64-only because it ships no checksums file
-# at all, so an arm64 pin would have to be computed by hand. The role asserts
-# on a missing pin rather than silently building a bad URL.
+# Release tarballs, pinned and checksum-verified. gh, glab, flux, age and
+# kustomize are pinned for both arches; cue is amd64-only because it ships no
+# checksums file at all, so an arm64 pin would have to be computed by hand. The
+# role asserts on a missing pin rather than silently building a bad URL.
 #
 # gh and glab ARE in Debian 13, but far behind: gh 2.46.0 vs 2.97.0 upstream,
 # glab 1.53.0 vs 1.113.0. cue and flux are not packaged at all. Helm comes
@@ -288,6 +288,17 @@ cli_tools:
     sha256:
       amd64: 86584a54def73570558f66f5111cc53dfed56689637ae32c1201205d494f54fb
       arm64: 31c5794dd55c66a51e6b7d2e2ac7a114ae8b1de41ff1d9ba51748ac973b06a08
+
+  # Install the standalone binary rather than relying on the older Kustomize
+  # embedded in kubectl. Upstream publishes one checksum manifest per release.
+  - name: kustomize
+    version: 5.8.2
+    url: https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize/v5.8.2/kustomize_v5.8.2_linux_{{ cli_tools_arch }}.tar.gz
+    archive_path: kustomize
+    version_args: version
+    sha256:
+      amd64: 06af0a202c2b831207d0173f9c9cdb1b30abceca0747cb3fbb72792d26055c95
+      arm64: 0991957191951cb7dddd142403b5bb98a1fcd6378ba0079dddc1e2c309080a7f
 
   # Note the capital L in "Linux" — k9s is the only one here that capitalises
   # it, and the lowercase spelling 404s. Its version flag is `version --short`,

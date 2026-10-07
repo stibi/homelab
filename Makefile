@@ -67,6 +67,11 @@ cli-latest: ## Print current CLI-tool versions and checksums, for pinning
 	  curl -sL https://get.helm.sh/helm-v$${V}-linux-$$arch.tar.gz.sha256sum \
 	    | sed 's/^/  /'; \
 	done; \
+	V=$$(curl -sL https://api.github.com/repos/kubernetes-sigs/kustomize/releases \
+	     | sed -n 's/.*"tag_name": "kustomize\/v\([^"]*\)".*/\1/p' | head -1); \
+	echo "kustomize $$V"; \
+	curl -sL https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize/v$$V/checksums.txt \
+	  | grep -E "kustomize_v$${V}_linux_(amd64|arm64)\.tar\.gz$$" | sed 's/^/  /'; \
 	V=$$(curl -sL https://api.github.com/repos/kubecolor/kubecolor/releases/latest \
 	     | sed -n 's/.*"tag_name": "v\{0,1\}\([^"]*\)".*/\1/p'); \
 	echo "kubecolor $$V"; \

@@ -1,0 +1,14 @@
+---
+# Overridden in inventory/group_vars/workstations.yml.
+krew_version: ""
+krew_sha256: {}
+cnpg_plugin_version: ""
+cnpg_plugin_sha256: {}
+
+krew_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
+cnpg_release_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'x86_64' }}"
+
+krew_install_dir: "{{ ansible_user_dir }}/.local/bin"
+krew_cache_dir: "{{ ansible_user_dir }}/.cache/krew"
+krew_extract_dir: "{{ krew_cache_dir }}/krew-{{ krew_version }}-linux-{{ krew_arch }}"
+krew_root: "{{ ansible_user_dir }}/.krew"

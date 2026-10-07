@@ -1,0 +1,186 @@
+---
+# Krew is installed as a regular kubectl plugin in ~/.local/bin rather than
+# bootstrapping itself into ~/.krew/bin. That lets Ansible pin and verify Krew
+# independently, while Krew still owns plugin receipts and versioned stores.
+
+- name: Assert Krew and CloudNativePG plugin versions are pinned
+  ansible.builtin.assert:
+    that:
+      - krew_version | length > 0
+      - krew_sha256[krew_arch] | default('') | length > 0
+      - cnpg_plugin_version | length > 0
+      - cnpg_plugin_sha256[krew_arch] | default('') | length > 0
+    fail_msg: >-
+      Krew and cnpg versions/checksums must be pinned for {{ krew_arch }}.
+      See "Krew and the CloudNativePG kubectl plugin" in the README.
+    quiet: true
+
+- name: Ensure Krew install and cache directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+  loop:
+    - "{{ krew_install_dir }}"
+    - "{{ krew_cache_dir }}"
+
+- name: Read the currently installed Krew version
+  ansible.builtin.command:
+    cmd: "{{ krew_install_dir }}/kubectl-krew version"
+  register: krew_current
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: Download Krew {{ krew_version }}
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/kubernetes-sigs/krew/releases/download/{{ krew_version }}/krew-linux_{{ krew_arch }}.tar.gz
+    dest: "{{ krew_cache_dir }}/krew-{{ krew_version }}-linux-{{ krew_arch }}.tar.gz"
+    checksum: "sha256:{{ krew_sha256[krew_arch] }}"
+    mode: "0644"
+  when:
+    - krew_version not in (krew_current.stdout | default(''))
+    - not ansible_check_mode
+
+- name: Ensure the Krew extraction directory exists
+  ansible.builtin.file:
+    path: "{{ krew_extract_dir }}"
+    state: directory
+  when:
+    - krew_version not in (krew_current.stdout | default(''))
+    - not ansible_check_mode
+
+- name: Extract Krew {{ krew_version }}
+  ansible.builtin.unarchive:
+    src: "{{ krew_cache_dir }}/krew-{{ krew_version }}-linux-{{ krew_arch }}.tar.gz"
+    dest: "{{ krew_extract_dir }}"
+    remote_src: true
+    creates: "{{ krew_extract_dir }}/krew-linux_{{ krew_arch }}"
+  when:
+    - krew_version not in (krew_current.stdout | default(''))
+    - not ansible_check_mode
+
+- name: Install Krew {{ krew_version }}
+  ansible.builtin.copy:
+    src: "{{ krew_extract_dir }}/krew-linux_{{ krew_arch }}"
+    dest: "{{ krew_install_dir }}/kubectl-krew"
+    remote_src: true
+    mode: "0755"
+  when:
+    - krew_version not in (krew_current.stdout | default(''))
+    - not ansible_check_mode
+
+- name: Read back the installed Krew version
+  ansible.builtin.command:
+    cmd: "{{ krew_install_dir }}/kubectl-krew version"
+  register: krew_reported
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Assert the installed Krew version matches the pin
+  ansible.builtin.assert:
+    that:
+      - krew_version in krew_reported.stdout
+    fail_msg: >-
+      Expected Krew {{ krew_version }}, but the binary reports
+      "{{ krew_reported.stdout | default('') | trim }}".
+    quiet: true
+  when: not ansible_check_mode
+
+# Copying the release binary directly avoids Krew's unverified bootstrap
+# script, but also bypasses the installer's initial index clone. Initialize it
+# once so search/install/upgrade work normally for manually managed plugins.
+- name: Initialize the default Krew plugin index
+  ansible.builtin.command:
+    cmd: "{{ krew_install_dir }}/kubectl-krew update"
+    creates: "{{ krew_root }}/index/default/.git"
+  environment:
+    KREW_ROOT: "{{ krew_root }}"
+    PATH: "{{ krew_root }}/bin:{{ ansible_env.PATH }}"
+  when: not ansible_check_mode
+
+# Installing from this generated manifest, rather than the mutable default
+# index, gives Krew an ordinary receipt while retaining a reproducible version,
+# URL and upstream-published checksum.
+- name: Write the pinned CloudNativePG Krew manifest
+  ansible.builtin.copy:
+    dest: "{{ krew_cache_dir }}/cnpg-{{ cnpg_plugin_version }}.yaml"
+    mode: "0644"
+    content: |
+      apiVersion: krew.googlecontainertools.github.com/v1alpha2
+      kind: Plugin
+      metadata:
+        name: cnpg
+      spec:
+        version: v{{ cnpg_plugin_version }}
+        platforms:
+          - bin: kubectl-cnpg
+            uri: https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v{{ cnpg_plugin_version }}/kubectl-cnpg_{{ cnpg_plugin_version }}_linux_{{ cnpg_release_arch }}.tar.gz
+            sha256: {{ cnpg_plugin_sha256[krew_arch] }}
+            selector:
+              matchLabels:
+                os: linux
+                arch: {{ krew_arch }}
+        shortDescription: Manage your CloudNativePG clusters
+        homepage: https://github.com/cloudnative-pg/cloudnative-pg
+        description: Manage CloudNativePG clusters with kubectl.
+
+- name: Read the currently installed CloudNativePG plugin version
+  ansible.builtin.command:
+    cmd: "{{ krew_root }}/bin/kubectl-cnpg version"
+  register: cnpg_current
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: Check for an existing Krew receipt for CloudNativePG
+  ansible.builtin.stat:
+    path: "{{ krew_root }}/receipts/cnpg.yaml"
+  register: cnpg_receipt
+
+- name: Remove an older Krew-managed CloudNativePG plugin
+  ansible.builtin.command:
+    cmd: "{{ krew_install_dir }}/kubectl-krew uninstall cnpg"
+  environment:
+    KREW_ROOT: "{{ krew_root }}"
+  when:
+    - cnpg_plugin_version not in (cnpg_current.stdout | default(''))
+    - cnpg_receipt.stat.exists
+    - not ansible_check_mode
+
+- name: Install CloudNativePG plugin {{ cnpg_plugin_version }} through Krew
+  ansible.builtin.command:
+    cmd: >-
+      {{ krew_install_dir }}/kubectl-krew install
+      --manifest={{ krew_cache_dir }}/cnpg-{{ cnpg_plugin_version }}.yaml
+      --no-update-index
+  environment:
+    KREW_ROOT: "{{ krew_root }}"
+  when:
+    - cnpg_plugin_version not in (cnpg_current.stdout | default(''))
+    - not ansible_check_mode
+
+# An earlier version of this role linked cnpg into ~/.local/bin. Krew's own bin
+# directory now lives on PATH, which makes every installed plugin available and
+# avoids duplicate plugin discovery.
+- name: Remove the obsolete CloudNativePG compatibility symlink
+  ansible.builtin.file:
+    dest: "{{ krew_install_dir }}/kubectl-cnpg"
+    state: absent
+
+- name: Read back the installed CloudNativePG plugin version
+  ansible.builtin.command:
+    cmd: "{{ krew_root }}/bin/kubectl-cnpg version"
+  register: cnpg_reported
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Assert the installed CloudNativePG plugin matches the pin
+  ansible.builtin.assert:
+    that:
+      - cnpg_plugin_version in cnpg_reported.stdout
+    fail_msg: >-
+      Expected kubectl-cnpg {{ cnpg_plugin_version }}, but the binary reports
+      "{{ cnpg_reported.stdout | default('') | trim }}".
+    quiet: true
+  when: not ansible_check_mode

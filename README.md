@@ -18,6 +18,7 @@ roles/
   base/                           apt packages every box should have
   shell/                          zsh, starship, plugins, dotfiles via stow
   kubernetes/                     kubectl + kubie, kubeconfig layout
+  krew/                           Krew + pinned CloudNativePG kubectl plugin
   talos/                          talosctl + omnictl
   asdf/                           asdf plugins and pinned versions (pre-commit)
   cli_tools/                      gh, glab, cue, age, flux, Helm, Kustomize, k9s and kubecolor
@@ -122,6 +123,27 @@ curl -sL "https://dl.k8s.io/release/$V/bin/linux/amd64/kubectl.sha256"
 They are pinned rather than fetched at run time on purpose — fetching the
 checksum from the same place as the binary would verify nothing. Pinning them
 in git is what makes the download meaningful and the build reproducible.
+
+## Krew and the CloudNativePG kubectl plugin
+
+[Krew](https://krew.sigs.k8s.io/) is installed as the `kubectl-krew` plugin in
+`~/.local/bin`, so it is available as `kubectl krew`. Krew-managed plugins live
+under `~/.krew/bin`, which the shell adds to PATH, making CloudNativePG
+available as `kubectl cnpg`.
+
+Provisioning deliberately does not install `cnpg` from Krew's mutable default
+index. Ansible writes a local Krew manifest containing the pinned version,
+release URL and upstream-published checksum. This preserves Krew's normal
+receipt/store layout while keeping installs reproducible. Interactive use of
+`kubectl krew install`, `search` and `upgrade` remains available, but manually
+upgrading `cnpg` will be reconciled back to the inventory pin on the next apply.
+
+To upgrade either component, print the current releases and upstream checksums,
+then update the corresponding pins in `inventory/group_vars/workstations.yml`:
+
+```sh
+make krew-latest
+```
 
 ## Upgrading the CLI tools (gh, glab, cue, age, flux, Helm, Kustomize, k9s, kubecolor)
 

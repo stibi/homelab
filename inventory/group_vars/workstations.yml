@@ -123,6 +123,21 @@ kubectl_sha256: ebbd080e7c2e275093b55915722043257eb24004363e20acb3c4d71919f88336
 kubie_version: v0.28.0
 kubie_sha256: 73c33bf140e3a6bf4cb603c371d1189f5bcce85ccc4e48fcfef9cd64642ffead
 
+# Krew is the kubectl plugin manager. Its release publishes per-architecture
+# checksum files; cnpg's hashes come from CloudNativePG's signed release
+# checksum manifest and are also embedded in the official Krew index entry.
+# Both are pinned so provisioning never installs whatever a mutable plugin
+# index happens to contain at the time.
+krew_version: v0.5.0
+krew_sha256:
+  amd64: 5d5a221fffdf331d1c5c68d9917530ecd102e0def5b5a6d62eeed1c404efb28a
+  arm64: ab7a98b992424e76b6c162f8b67fb76c4b1e243598aa2807bdf226752f964548
+
+cnpg_plugin_version: 1.30.1
+cnpg_plugin_sha256:
+  amd64: 784bc46f176b24a150d5de84d0691f10ff613b59456af86b1a4868e1bacb9953
+  arm64: 6ffad753bbbf5d353576967233063f2ba0adb843a4e7ef5ff4cb7384b2716d5e
+
 # --- talos role --------------------------------------------------------
 
 # Sidero Labs CLIs. Unlike kubie, both projects publish a signed sha256sum.txt

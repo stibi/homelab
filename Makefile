@@ -9,7 +9,7 @@ endif
 
 .DEFAULT_GOAL := help
 
-.PHONY: help deps lint check apply shell
+.PHONY: help deps lint check apply shell krew-latest
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -34,6 +34,20 @@ kubectl-latest: ## Print the current kubectl version and checksum, for pinning
 	@V=$$(curl -sL https://dl.k8s.io/release/stable.txt); \
 	echo "kubectl_version: $$V"; \
 	echo "kubectl_sha256: $$(curl -sL https://dl.k8s.io/release/$$V/bin/linux/amd64/kubectl.sha256)"
+
+krew-latest: ## Print current Krew/CNPG versions and checksums, for pinning
+	@V=$$(curl -sL https://api.github.com/repos/kubernetes-sigs/krew/releases/latest \
+	     | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p'); \
+	echo "krew_version: $$V"; \
+	for arch in amd64 arm64; do \
+	  printf "  %s: " $$arch; \
+	  curl -sL https://github.com/kubernetes-sigs/krew/releases/download/$$V/krew-linux_$$arch.tar.gz.sha256; \
+	done; \
+	V=$$(curl -sL https://api.github.com/repos/cloudnative-pg/cloudnative-pg/releases/latest \
+	     | sed -n 's/.*"tag_name": "v\{0,1\}\([^"]*\)".*/\1/p'); \
+	echo "cnpg_plugin_version: $$V"; \
+	curl -sL https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v$$V/cnpg-$$V-checksums.txt \
+	  | grep -E "kubectl-cnpg_$${V}_linux_(x86_64|arm64)\.tar\.gz$$" | sed 's/^/  /'
 
 cli-latest: ## Print current CLI-tool versions and checksums, for pinning
 	@for r in cli/cli:gh fluxcd/flux2:flux; do \

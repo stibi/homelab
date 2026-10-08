@@ -9,6 +9,9 @@ base_packages:
   - git
   - htop
   - jq
+  # Supplies pdftotext plus pdfinfo, pdffonts, pdfimages and related Poppler
+  # command-line utilities.
+  - poppler-utils
   - tmux
   - tree
   - unzip

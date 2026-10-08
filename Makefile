@@ -9,7 +9,7 @@ endif
 
 .DEFAULT_GOAL := help
 
-.PHONY: help deps lint check apply shell krew-latest
+.PHONY: help deps lint check apply shell krew-latest agent-browser-latest
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -29,6 +29,21 @@ apply: ## Apply the playbook
 
 shell: ## Apply only the shell role
 	$(MAKE) apply TAGS=shell
+
+agent-browser-latest: ## Print current Agent Browser and Chrome pins
+	@V=$$(curl -sL https://api.github.com/repos/vercel-labs/agent-browser/releases/latest \
+	     | sed -n 's/.*"tag_name": "v\{0,1\}\([^"]*\)".*/\1/p'); \
+	echo "agent_browser_version: $$V"; \
+	printf "agent_browser_package_sha512: "; \
+	curl -sL "https://registry.npmjs.org/agent-browser/-/agent-browser-$$V.tgz" \
+	  | sha512sum | cut -d' ' -f1; \
+	META=$$(curl -sL https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json); \
+	CV=$$(printf '%s' "$$META" | jq -r '.channels.Stable.version'); \
+	URL=$$(printf '%s' "$$META" | jq -r '.channels.Stable.downloads.chrome[] | select(.platform == "linux64") | .url'); \
+	echo "agent_browser_chrome_version: $$CV"; \
+	echo "Chrome URL: $$URL"; \
+	printf "agent_browser_chrome_sha256: "; \
+	curl -sL "$$URL" | sha256sum | cut -d' ' -f1
 
 kubectl-latest: ## Print the current kubectl version and checksum, for pinning
 	@V=$$(curl -sL https://dl.k8s.io/release/stable.txt); \

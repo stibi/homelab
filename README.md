@@ -27,6 +27,7 @@ roles/
   hunk/                           hunk, compiled from source (CPU has no AVX2)
   herdr/                          herdr binary (does NOT restart the server)
   worktrunk/                      Worktrunk (`wt` and `git wt`)
+  agent_browser/                  Agent Browser + pinned Chrome for Testing
   onepassword/                    1Password CLI from the vendor's signed apt repo
   vault/                          HashiCorp Vault CLI from its release archive
   vault_agent/                    AppRole auto-auth and a loopback Vault API proxy
@@ -188,6 +189,37 @@ does not auto-detect light and dark backgrounds itself.
 
 Both `gh` and `glab` exist in Debian 13, but lag badly — 2.46.0 vs 2.97.0 and
 1.53.0 vs 1.113.0 — which is why they come from upstream releases instead.
+
+## Agent Browser
+
+[Agent Browser](https://github.com/vercel-labs/agent-browser) is installed from
+its checksum-verified npm archive under `~/.local/share/agent-browser/`, with
+its native binary linked into `~/.local/bin`. The archive supplies the bundled
+runtime skills as well as the binary; Debian runtime libraries, fonts and a
+pinned Chrome-for-Testing build are installed alongside it. The native binary
+does not depend on the asdf-managed Node installation at runtime.
+
+The native entry point is intentional. The npm package's JavaScript wrapper
+runs a postinstall hook, while Ansible can verify and unpack the package using
+npm's published SHA-512 integrity digest and call its included native binary
+directly. The upstream `agent-browser install` command also installs whichever
+Chrome Stable happens to be current, so this role downloads Chrome's immutable
+versioned URL and pins a locally computed SHA-256. Chrome is stored in the same
+`~/.agent-browser/browsers/chrome-<version>/` layout Agent Browser expects.
+
+To upgrade, update both pairs in `inventory/group_vars/workstations.yml`:
+
+```sh
+make agent-browser-latest
+```
+
+The target prints the npm package SHA-512 and the current Chrome Stable version
+and URL. Chrome does not publish a checksum, so the command downloads the
+archive once to calculate the value that should be reviewed and pinned.
+
+Headless browsing works with the installed requirements. Recording needs
+optional `ffmpeg`, and headed operation on a machine without a display needs
+an X server such as Xvfb; neither is installed for the default headless use.
 
 ## 1Password CLI
 

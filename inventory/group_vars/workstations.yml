@@ -342,6 +342,22 @@ cli_tools:
       amd64: ded167eb2d94145cc46e4ccb52db24e85a865858353014514a85cb59c649d2fe
       arm64: aa56015817bdfe8a8944169e5b18108235fb5bca671f89fa52613b4379bf1f66
 
+# --- agent-browser role ------------------------------------------------
+
+# The npm archive carries the native binaries plus the runtime skill data. The
+# role invokes its native binary directly, avoiding both the Node wrapper and
+# its unchecked postinstall download. This SHA-512 is npm's registry integrity
+# digest, converted from base64 to hex for Ansible.
+agent_browser_version: 0.38.2
+agent_browser_package_sha512: 6ffee1be8d91aeaa1cbf26e307d930a57d76906931905bed749e173c3a28b6de532cada7dda3d7fa5620ec02ddfb662f3e2d8bad3286cd062efebc590b663b64
+
+# Agent Browser downloads the moving Chrome Stable release by default. Pin its
+# Chrome-for-Testing build too so an apply stays reproducible. Google publishes
+# versioned immutable URLs but no checksum; this SHA-256 was computed from the
+# linux64 archive on 2026-10-08 and pins it from here on.
+agent_browser_chrome_version: 155.0.8059.39
+agent_browser_chrome_sha256: 55672d1f392fd3e7b7a08621b6e804e6bcb39d40cf155504abb74b3a021ea8ea
+
 # --- codex role --------------------------------------------------------
 
 # The upstream tag is "rust-v0.154.0" while the version itself is 0.154.0;

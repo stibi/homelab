@@ -28,6 +28,8 @@
       tags: [herdr]
     - role: worktrunk
       tags: [worktrunk, wt]
+    - role: agent_browser
+      tags: [agent_browser, browser]
     - role: onepassword
       tags: [onepassword, 1password, op]
     - role: vault

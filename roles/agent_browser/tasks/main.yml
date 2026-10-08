@@ -1,0 +1,176 @@
+---
+# Install the checksum-verified npm archive as data, but invoke its native
+# binary directly. The archive carries the runtime skill content as well as
+# the same native binary published on GitHub; bypassing its JavaScript wrapper
+# keeps the asdf-managed Node version out of the command's runtime.
+
+- name: Assert agent-browser and Chrome are pinned
+  ansible.builtin.assert:
+    that:
+      - ansible_system == 'Linux'
+      - ansible_architecture == 'x86_64'
+      - agent_browser_version | length > 0
+      - agent_browser_package_sha512 | length > 0
+      - agent_browser_chrome_version | length > 0
+      - agent_browser_chrome_sha256 | length > 0
+    fail_msg: >-
+      agent-browser currently needs pinned Linux x86_64 package and
+      Chrome-for-Testing versions and checksums. See "Agent Browser" in the
+      README.
+    quiet: true
+
+- name: Install Agent Browser runtime libraries and fonts
+  become: true
+  ansible.builtin.apt:
+    name: "{{ agent_browser_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure the local bin directory exists
+  ansible.builtin.file:
+    path: "{{ agent_browser_bin_dir }}"
+    state: directory
+
+- name: Check for the pinned Agent Browser package
+  ansible.builtin.stat:
+    path: "{{ agent_browser_install_dir }}/skill-data/core/SKILL.md"
+  register: agent_browser_package
+
+# npm publishes this SHA-512 as the package's registry integrity value. The
+# archive includes both the native binaries and version-matched runtime skills.
+- name: Download Agent Browser package {{ agent_browser_version }}
+  ansible.builtin.get_url:
+    url: >-
+      https://registry.npmjs.org/agent-browser/-/agent-browser-{{ agent_browser_version }}.tgz
+    dest: "{{ agent_browser_package_archive }}"
+    checksum: "sha512:{{ agent_browser_package_sha512 }}"
+    mode: "0644"
+  when: not agent_browser_package.stat.exists
+
+- name: Ensure the Agent Browser version directory exists
+  ansible.builtin.file:
+    path: "{{ agent_browser_install_dir }}"
+    state: directory
+    mode: "0755"
+  when: not agent_browser_package.stat.exists
+
+- name: Install Agent Browser package {{ agent_browser_version }}
+  ansible.builtin.unarchive:
+    src: "{{ agent_browser_package_archive }}"
+    dest: "{{ agent_browser_install_dir }}"
+    remote_src: true
+    extra_opts:
+      - --strip-components=1
+  when:
+    - not ansible_check_mode
+    - not agent_browser_package.stat.exists
+
+- name: Remove the downloaded Agent Browser package
+  ansible.builtin.file:
+    path: "{{ agent_browser_package_archive }}"
+    state: absent
+  when:
+    - not ansible_check_mode
+    - not agent_browser_package.stat.exists
+
+- name: Ensure the native Agent Browser binary is executable
+  ansible.builtin.file:
+    path: "{{ agent_browser_install_dir }}/bin/agent-browser-linux-x64"
+    mode: "0755"
+  when: not ansible_check_mode
+
+- name: Link agent-browser onto PATH
+  ansible.builtin.file:
+    src: "{{ agent_browser_install_dir }}/bin/agent-browser-linux-x64"
+    dest: "{{ agent_browser_bin_dir }}/agent-browser"
+    state: link
+    force: true
+  when: not ansible_check_mode
+
+- name: Ensure the Agent Browser browser directory exists
+  ansible.builtin.file:
+    path: "{{ agent_browser_browsers_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Check for the pinned Chrome-for-Testing build
+  ansible.builtin.stat:
+    path: "{{ agent_browser_chrome_dir }}/chrome-linux64/chrome"
+  register: agent_browser_chrome
+
+# Google's Chrome-for-Testing metadata publishes versioned URLs but no digest.
+# The checksum was computed once from that immutable URL and pinned in inventory.
+- name: Download Chrome for Testing {{ agent_browser_chrome_version }}
+  ansible.builtin.get_url:
+    url: >-
+      https://storage.googleapis.com/chrome-for-testing-public/{{ agent_browser_chrome_version }}/linux64/chrome-linux64.zip
+    dest: "{{ agent_browser_chrome_archive }}"
+    checksum: "sha256:{{ agent_browser_chrome_sha256 }}"
+    mode: "0644"
+  when: not agent_browser_chrome.stat.exists
+
+- name: Ensure the pinned Chrome version directory exists
+  ansible.builtin.file:
+    path: "{{ agent_browser_chrome_dir }}"
+    state: directory
+    mode: "0755"
+  when: not agent_browser_chrome.stat.exists
+
+- name: Install Chrome for Testing {{ agent_browser_chrome_version }}
+  ansible.builtin.unarchive:
+    src: "{{ agent_browser_chrome_archive }}"
+    dest: "{{ agent_browser_chrome_dir }}"
+    remote_src: true
+  when:
+    - not ansible_check_mode
+    - not agent_browser_chrome.stat.exists
+
+- name: Remove the downloaded Chrome archive
+  ansible.builtin.file:
+    path: "{{ agent_browser_chrome_archive }}"
+    state: absent
+  when:
+    - not ansible_check_mode
+    - not agent_browser_chrome.stat.exists
+
+- name: Read back the installed agent-browser version
+  ansible.builtin.command:
+    cmd: "{{ agent_browser_bin_dir }}/agent-browser --version"
+  changed_when: false
+  when: not ansible_check_mode
+  register: agent_browser_reported
+
+- name: Assert agent-browser reports the pinned version
+  ansible.builtin.assert:
+    that:
+      - agent_browser_version in agent_browser_reported.stdout
+    fail_msg: >-
+      Expected {{ agent_browser_version }} but agent-browser reports
+      "{{ agent_browser_reported.stdout | default('') | trim }}".
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Verify bundled Agent Browser runtime skills
+  ansible.builtin.command:
+    cmd: "{{ agent_browser_bin_dir }}/agent-browser skills get core"
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Read back the installed Chrome version
+  ansible.builtin.command:
+    cmd: >-
+      {{ agent_browser_chrome_dir }}/chrome-linux64/chrome --version
+  changed_when: false
+  when: not ansible_check_mode
+  register: agent_browser_chrome_reported
+
+- name: Assert Chrome reports the pinned version
+  ansible.builtin.assert:
+    that:
+      - agent_browser_chrome_version in agent_browser_chrome_reported.stdout
+    fail_msg: >-
+      Expected Chrome {{ agent_browser_chrome_version }} but it reports
+      "{{ agent_browser_chrome_reported.stdout | default('') | trim }}".
+    quiet: true
+  when: not ansible_check_mode

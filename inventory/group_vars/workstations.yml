@@ -179,14 +179,14 @@ asdf_tools:
     version: 4.6.2
 
   # From the asdf-community/asdf-hashicorp plugin, which verifies the release
-  # signature with gpg. 1.16.0 satisfies every active required_version in
+  # signature with gpg. 1.16.5 satisfies every active required_version in
   # devops/iac — the strictest is `~> 1.15`, and the pessimistic operator lets
   # the rightmost component increment, so it admits 1.16.
   #
   # asdf keeps versions side by side, so this global pin is not binding: drop a
   # .tool-versions in a repo that needs a different one.
   - name: terraform
-    version: 1.16.0
+    version: 1.16.5
 
   # Required by nvim-treesitter's `main` branch, which shells out to
   # `tree-sitter build` instead of compiling parsers with cc as `master` did.

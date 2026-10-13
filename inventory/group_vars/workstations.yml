@@ -91,6 +91,7 @@ dotfiles_dir: "{{ ansible_user_dir }}/dev/moje/dotfiles"
 # rather than forked.
 shell_stow_packages:
   - zsh-linux-zase-prace-vm
+  - git
   - herdr
   - nvim
   - sofka
@@ -98,6 +99,7 @@ shell_stow_packages:
 # Paths the stow package owns. A pre-existing *regular file* at any of these
 # would make stow abort, so the role moves it aside first.
 shell_stow_targets:
+  - "{{ ansible_user_dir }}/.gitconfig"
   - "{{ ansible_user_dir }}/.zshenv"
   - "{{ ansible_user_dir }}/.zshrc"
   - "{{ ansible_user_dir }}/.zshrc.d"
@@ -111,6 +113,14 @@ shell_stow_targets:
   - "{{ ansible_user_dir }}/.config/tig/catppuccin-latte.tigrc"
   - "{{ ansible_user_dir }}/.config/tig/catppuccin-mocha.tigrc"
   - "{{ ansible_user_dir }}/.config/sofka/config.toml"
+
+# ~/.gitconfig is portable and stowed from the dotfiles repo. Keep this
+# host-specific helper separate so `glab auth login` integration survives
+# updates to that shared file without writing machine state into dotfiles.
+shell_git_local_config: |
+  [credential "https://gitlab.agrp.dev"]
+      helper =
+      helper = !{{ ansible_user_dir }}/.local/bin/glab auth git-credential
 
 # --- kubernetes role ---------------------------------------------------
 

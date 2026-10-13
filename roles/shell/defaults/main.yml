@@ -4,6 +4,7 @@ shell_packages: []
 shell_login_shell: /usr/bin/zsh
 shell_stow_packages: []
 shell_stow_targets: []
+shell_git_local_config: ""
 
 dotfiles_repo: git@github.com:stibi/dotfiles.git
 dotfiles_dir: "{{ ansible_user_dir }}/dev/moje/dotfiles"

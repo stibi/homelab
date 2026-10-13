@@ -75,6 +75,16 @@
     or 'UNLINK:' in shell_stow.stderr
     or 'MKDIR:' in shell_stow.stderr
 
+# Keep host-specific helpers out of the portable, stowed ~/.gitconfig. The
+# latter includes this file after its shared settings, so local values can
+# override them where necessary without dirtying the dotfiles repository.
+- name: Deploy the machine-local Git configuration
+  ansible.builtin.copy:
+    content: "{{ shell_git_local_config }}"
+    dest: "{{ ansible_user_dir }}/.gitconfig.local"
+    mode: "0600"
+  when: shell_git_local_config | length > 0
+
 # Custom bat themes are data files, not read directly at runtime. bat compiles
 # them into ~/.cache/bat/themes.bin; merely stowing the files is not enough.
 # Querying the current theme names keeps this idempotent without relying on a

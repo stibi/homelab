@@ -21,7 +21,8 @@ roles/
   krew/                           Krew + pinned CloudNativePG kubectl plugin
   talos/                          talosctl + omnictl
   asdf/                           asdf plugins and pinned versions (pre-commit)
-  cli_tools/                      gh, glab, cue, age, flux, Helm, Kustomize, k9s and kubecolor
+  cli_tools/                      gh, glab, cue, age, flux, Helm, Kustomize,
+                                  k9s, kubecolor and Sofka
   codex/                          OpenAI Codex CLI
   krr/                            Robusta KRR (PyInstaller bundle)
   hunk/                           hunk, compiled from source (CPU has no AVX2)
@@ -146,7 +147,7 @@ then update the corresponding pins in `inventory/group_vars/workstations.yml`:
 make krew-latest
 ```
 
-## Upgrading the CLI tools (gh, glab, cue, age, flux, Helm, Kustomize, k9s, kubecolor)
+## Upgrading the CLI tools
 
 All are pinned release tarballs in the `cli_tools` list in
 `inventory/group_vars/workstations.yml`.
@@ -156,7 +157,7 @@ make cli-latest
 ```
 
 That prints upgrade data for `gh`, `glab`, `cue`, `age`, `flux`, `helm`,
-`kustomize` and `kubecolor`. Paste it
+`kustomize`, `kubecolor` and `sofka`. Paste it
 in, along with the version inside `url` and `archive_path` where applicable.
 
 Things that bite when bumping these:
@@ -171,8 +172,8 @@ Things that bite when bumping these:
   tarball name carries a `v` prefix.
 - **`cue` has no `--version` flag**; it is `cue version`. That is why
   `version_args` is per-tool.
-- `gh`, `glab`, `flux`, `age`, `helm`, `kustomize`, `k9s` and `kubecolor` are
-  pinned for amd64 and arm64; `cue` is amd64 only.
+- `gh`, `glab`, `flux`, `age`, `helm`, `kustomize`, `k9s`, `kubecolor` and
+  `sofka` are pinned for amd64 and arm64; `cue` is amd64 only.
 
 Helm follows the current stable Helm 4 line. Check its
 [version-skew table](https://helm.sh/docs/topics/version_skew/) before bumping:

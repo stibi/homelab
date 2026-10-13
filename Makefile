@@ -105,7 +105,12 @@ cli-latest: ## Print current CLI-tool versions and checksums, for pinning
 	     | sed -n 's/.*"tag_name": "v\{0,1\}\([^"]*\)".*/\1/p'); \
 	echo "kubecolor $$V"; \
 	curl -sL https://github.com/kubecolor/kubecolor/releases/download/v$$V/checksums.txt \
-	  | grep -E "linux_(amd64|arm64)\.tar\.gz$$" | sed 's/^/  /'
+	  | grep -E "linux_(amd64|arm64)\.tar\.gz$$" | sed 's/^/  /'; \
+	V=$$(curl -sL https://api.github.com/repos/nklmilojevic/sofka/releases/latest \
+	     | sed -n 's/.*"tag_name": "v\{0,1\}\([^"]*\)".*/\1/p'); \
+	echo "sofka $$V (GitHub release-asset digests):"; \
+	curl -sL https://api.github.com/repos/nklmilojevic/sofka/releases/tags/v$$V \
+	  | jq -r '.assets[] | select(.name | test("(aarch64|x86_64)-unknown-linux-gnu\\.tar\\.gz$$")) | "  \(.name) \(.digest)"'
 
 talos-latest: ## Print current talosctl/omnictl versions and checksums, for pinning
 	@for r in siderolabs/talos:talosctl siderolabs/omni:omnictl; do \

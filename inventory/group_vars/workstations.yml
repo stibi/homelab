@@ -93,6 +93,7 @@ shell_stow_packages:
   - zsh-linux-zase-prace-vm
   - herdr
   - nvim
+  - sofka
 
 # Paths the stow package owns. A pre-existing *regular file* at any of these
 # would make stow abort, so the role moves it aside first.
@@ -109,6 +110,7 @@ shell_stow_targets:
   - "{{ ansible_user_dir }}/.config/herdr/plugins/config/jhochenbaum.hunkdiff/config.toml"
   - "{{ ansible_user_dir }}/.config/tig/catppuccin-latte.tigrc"
   - "{{ ansible_user_dir }}/.config/tig/catppuccin-mocha.tigrc"
+  - "{{ ansible_user_dir }}/.config/sofka/config.toml"
 
 # --- kubernetes role ---------------------------------------------------
 
@@ -341,6 +343,21 @@ cli_tools:
     sha256:
       amd64: ded167eb2d94145cc46e4ccb52db24e85a865858353014514a85cb59c649d2fe
       arm64: aa56015817bdfe8a8944169e5b18108235fb5bca671f89fa52613b4379bf1f66
+
+  # Sofka calls the release architectures x86_64/aarch64 rather than the
+  # amd64/arm64 names used by the rest of this role. GitHub exposes SHA-256
+  # release-asset digests in its API, so these need no local TOFU computation.
+  - name: sofka
+    version: 0.31.8
+    url: >-
+      https://github.com/nklmilojevic/sofka/releases/download/v0.31.8/sofka-v0.31.8-{{
+      'aarch64' if cli_tools_arch == 'arm64' else 'x86_64'
+      }}-unknown-linux-gnu.tar.gz
+    archive_path: sofka
+    version_args: --version
+    sha256:
+      amd64: 705d5024b083394d66c036f992058f3122417c38bbbbbff0837c85b031dc068b
+      arm64: 680229807a79bd4b7a7d010d7059191e641cf8e7059220ce31a9632b4c1b77a7
 
 # --- agent-browser role ------------------------------------------------
 

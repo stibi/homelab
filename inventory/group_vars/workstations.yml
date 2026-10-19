@@ -457,3 +457,12 @@ worktrunk_version: 0.77.0
 worktrunk_sha256:
   x86_64-unknown-linux-musl: 8976ae756d31a80a330e134e9140b098818357292b318991a94b7ee53451da02
   aarch64-unknown-linux-musl: d96a6a217255962d487e9a92d12d00478f3afcb9cf31f796dd2406340127e237
+
+# --- swap role ---------------------------------------------------------
+
+# The LVM names are whatever the Debian installer picked on this VM; the
+# installer's swap volume is grown in place. Growing it needs free space in
+# the VG first — see "Swap and growing the disk" in the README.
+swap_lv_vg: debian-vg
+swap_lv_name: swap_1
+swap_lv_size_gib: 8

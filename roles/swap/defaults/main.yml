@@ -1,0 +1,27 @@
+---
+# Two tiers of swap: compressed RAM first, disk behind it.
+#
+# zram is a block device in RAM whose pages are compressed (zstd gets roughly
+# 3:1 on agent processes), so swapping to it costs CPU, not I/O. It absorbs
+# the cold pages of dozens of idle agent sessions. The disk swap only catches
+# what zram cannot hold, so a memory spike slows the VM down instead of
+# letting the OOM killer take out an agent.
+
+# zram-generator expression for the device's *uncompressed* capacity, in MiB.
+# Half of RAM, capped at 16 GiB; at ~3:1 that uses about a sixth of RAM when full.
+swap_zram_size: "min(ram / 2, 16384)"
+swap_zram_compression: zstd
+# Higher than any disk swap, so the kernel fills zram first.
+swap_zram_priority: 100
+
+# Disk swap is an existing LVM logical volume, grown in place to this size.
+# Volume group and LV names come from the Debian installer; see group_vars.
+swap_lv_vg: ""
+swap_lv_name: ""
+swap_lv_size_gib: 8
+
+# With zram as the first tier, swapping is cheap, so the kernel may reclaim
+# anonymous pages as readily as page cache (100 = equal weight). page-cluster
+# 0 swaps single pages; readahead of neighbouring pages only pays off on disk.
+swap_vm_swappiness: 100
+swap_vm_page_cluster: 0

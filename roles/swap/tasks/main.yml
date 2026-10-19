@@ -1,0 +1,136 @@
+---
+# Swap: a zram device first, an LVM swap volume behind it. See defaults/main.yml
+# for why there are two tiers.
+
+# --- zram --------------------------------------------------------------
+
+# The config goes in before the package: installing systemd-zram-generator
+# runs a daemon-reload, and with no config in /etc it would come up with the
+# package default instead and need recreating straight away.
+- name: Configure the zram device
+  become: true
+  ansible.builtin.template:
+    src: zram-generator.conf.j2
+    dest: /etc/systemd/zram-generator.conf
+    owner: root
+    group: root
+    mode: "0644"
+  register: swap_zram_conf
+
+- name: Install systemd-zram-generator
+  become: true
+  ansible.builtin.apt:
+    name: systemd-zram-generator
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: swap_zram_pkg
+
+# A config change on a device that already exists is left for the next boot.
+# Recreating zram0 on a running system is not reliable here: restarting
+# systemd-zram-setup@zram0 brings the device up again within a second or two,
+# and the second activation of dev-zram0.swap trips systemd's start limit,
+# leaving zram0 formatted but not swapped on. On first install there is
+# nothing to do: the package brings zram0 up from the config written above.
+- name: Note that the zram change applies at the next boot
+  ansible.builtin.debug:
+    msg: >-
+      /etc/systemd/zram-generator.conf changed while zram0 already existed.
+      The new settings take effect at the next reboot.
+  when:
+    - swap_zram_conf is changed
+    - swap_zram_pkg is not changed
+
+# The unit is created by the generator, which does not exist under --check
+# when the package install above was simulated.
+- name: Start the zram swap
+  become: true
+  ansible.builtin.systemd_service:
+    name: systemd-zram-setup@zram0.service
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode
+
+- name: Tune the kernel for zram-backed swap
+  become: true
+  ansible.posix.sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/90-swap.conf
+    reload: true
+  loop:
+    - { name: vm.swappiness, value: "{{ swap_vm_swappiness }}" }
+    - { name: vm.page-cluster, value: "{{ swap_vm_page_cluster }}" }
+  loop_control:
+    label: "{{ item.name }}={{ item.value }}"
+
+# --- disk swap ---------------------------------------------------------
+
+- name: Assert the swap volume is configured
+  ansible.builtin.assert:
+    that:
+      - swap_lv_vg | length > 0
+      - swap_lv_name | length > 0
+    fail_msg: swap_lv_vg and swap_lv_name must be set in group_vars.
+    quiet: true
+
+- name: Read the swap volume and volume group sizes
+  become: true
+  ansible.builtin.command:
+    cmd: >-
+      lvs --noheadings --units b --nosuffix --separator ' '
+      -o lv_size,vg_free {{ swap_lv_vg }}/{{ swap_lv_name }}
+  register: swap_lv_sizes
+  changed_when: false
+  check_mode: false
+
+- name: Work out how much the swap volume must grow
+  ansible.builtin.set_fact:
+    swap_lv_grow_bytes: >-
+      {{ (swap_lv_size_gib | int * 1024**3)
+         - (swap_lv_sizes.stdout.split()[0] | int) }}
+    swap_vg_free_bytes: "{{ swap_lv_sizes.stdout.split()[1] | int }}"
+
+# Shrinking is never done here: it would need the swap emptied first, and a
+# smaller pin is far more likely a typo than an intent.
+- name: Assert the volume group has room to grow the swap volume
+  ansible.builtin.assert:
+    that:
+      - swap_vg_free_bytes | int >= swap_lv_grow_bytes | int
+    fail_msg: >-
+      {{ swap_lv_vg }} has {{ (swap_vg_free_bytes | int / 1024**3) | round(1) }}
+      GiB free, but growing {{ swap_lv_name }} to {{ swap_lv_size_gib }} GiB
+      needs {{ (swap_lv_grow_bytes | int / 1024**3) | round(1) }} GiB. Grow
+      the disk, its partitions and the PV first (README, "Swap and growing
+      the disk").
+    quiet: true
+  when: swap_lv_grow_bytes | int > 0
+
+# Grown in place rather than adding a second volume. fstab and the initramfs
+# RESUME setting both name the volume by its /dev/mapper path, not by UUID, so
+# the new UUID that mkswap writes does not break either of them.
+- name: Grow the swap volume
+  become: true
+  when: swap_lv_grow_bytes | int > 0
+  block:
+    - name: Swap off the volume
+      ansible.builtin.command:
+        cmd: swapoff /dev/{{ swap_lv_vg }}/{{ swap_lv_name }}
+      changed_when: true
+
+    - name: Extend the volume
+      community.general.lvol:
+        vg: "{{ swap_lv_vg }}"
+        lv: "{{ swap_lv_name }}"
+        size: "{{ swap_lv_size_gib }}g"
+        shrink: false
+
+    - name: Recreate the swap signature at the new size
+      ansible.builtin.command:
+        cmd: mkswap /dev/{{ swap_lv_vg }}/{{ swap_lv_name }}
+      changed_when: true
+
+    - name: Swap the volume back on
+      ansible.builtin.command:
+        cmd: swapon /dev/{{ swap_lv_vg }}/{{ swap_lv_name }}
+      changed_when: true

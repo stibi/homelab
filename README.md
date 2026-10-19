@@ -34,6 +34,7 @@ roles/
   vault_agent/                    AppRole auto-auth and a loopback Vault API proxy
   awscli/                         AWS CLI v2, PGP-signature verified
   node_exporter/                  Prometheus node_exporter, bound to Tailscale
+  swap/                           zram swap first, the LVM swap volume behind it
 Makefile                          check / apply wrappers
 ```
 
@@ -547,6 +548,30 @@ That prints the current tag and the linux checksums for both projects; paste
 them into the list. Bear in mind **omnictl should track the Omni instance you
 connect to** — taking the newest release is not automatically right if your
 Omni backend is older.
+
+## Swap and growing the disk
+
+The `swap` role sets up two tiers. A zram device (compressed RAM, zstd, half
+of RAM capped at 16 GiB, priority 100) takes swapped pages first; the
+installer's LVM volume `debian-vg/swap_1`, grown to 8 GiB, catches the rest.
+With dozens of mostly idle agent sessions, their cold pages compress well in
+zram, and the disk tier turns a memory spike into slowness instead of an OOM
+kill.
+
+The role only grows `swap_1`, and asserts that the volume group has room. The
+VG fills the whole disk, so after enlarging the virtual disk in Proxmox
+(`qm resize 101 scsi0 +<N>G` on the host), grow the partitions and the PV in
+the guest first:
+
+```sh
+sudo growpart /dev/sda 2      # the extended partition first...
+sudo growpart /dev/sda 5      # ...then the LVM partition inside it
+sudo pvresize /dev/sda5
+sudo lvextend -r -L +<N>G debian-vg/home   # optional; -r grows the filesystem
+```
+
+All of that works online, without a reboot. `growpart` is in
+`cloud-guest-utils`.
 
 ## Adding another host
 

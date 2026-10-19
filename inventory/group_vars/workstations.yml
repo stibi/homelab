@@ -431,15 +431,16 @@ vault_sha256:
 
 # --- herdr role --------------------------------------------------------
 
-# Upstream publishes no checksum file, so these were computed from the v0.9.0
-# artifacts on 2026-09-11 and pin them from here on.
+# Upstream publishes no checksum file, so these were computed from the v0.9.5
+# artifacts on 2026-10-19 and pin them from here on. The x86_64 one also
+# matches the binary herdr's own updater installed on zase-prace.
 #
 # Note this role only swaps the binary; a running server keeps serving its old
 # version until restarted. See "herdr" in the README.
-herdr_version: 0.9.0
+herdr_version: 0.9.5
 herdr_sha256:
-  x86_64: 4fa1a01158dd8043da92d31b270780b0dcc10603038d9b61cac4d81ab63fb71f
-  aarch64: 9c8db20fb7e7427b138d5367113f1621ffd319f2f65d6f009e2594029115f0d2
+  x86_64: 14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
+  aarch64: 17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c
 
 # --- awscli role -------------------------------------------------------
 

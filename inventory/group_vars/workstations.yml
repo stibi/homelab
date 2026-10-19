@@ -6,6 +6,7 @@
 base_packages:
   - ca-certificates
   - curl
+  - btop
   - git
   - htop
   - jq

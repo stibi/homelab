@@ -371,6 +371,24 @@ cli_tools:
       amd64: 705d5024b083394d66c036f992058f3122417c38bbbbbff0837c85b031dc068b
       arm64: 680229807a79bd4b7a7d010d7059191e641cf8e7059220ce31a9632b4c1b77a7
 
+  # uv is not in Debian 13. Like sofka it names architectures x86_64/aarch64,
+  # and uvx comes from the same archive. Upstream publishes a .sha256 beside
+  # each archive. Installed without Astral's install script, so `uv self
+  # update` has no receipt to work from; bump the pin here instead.
+  - name: uv
+    version: 0.13.6
+    url: >-
+      https://github.com/astral-sh/uv/releases/download/0.13.6/uv-{{
+      'aarch64' if cli_tools_arch == 'arm64' else 'x86_64'
+      }}-unknown-linux-gnu.tar.gz
+    archive_path: uv-{{ 'aarch64' if cli_tools_arch == 'arm64' else 'x86_64' }}-unknown-linux-gnu/uv
+    additional_archive_paths:
+      - uv-{{ 'aarch64' if cli_tools_arch == 'arm64' else 'x86_64' }}-unknown-linux-gnu/uvx
+    version_args: --version
+    sha256:
+      amd64: f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645
+      arm64: 229e194255c7958d86d56e8790d969a6f74736592133f0dfd0076f754c642c1d
+
 # --- agent-browser role ------------------------------------------------
 
 # The npm archive carries the native binaries plus the runtime skill data. The

@@ -110,7 +110,14 @@ cli-latest: ## Print current CLI-tool versions and checksums, for pinning
 	     | sed -n 's/.*"tag_name": "v\{0,1\}\([^"]*\)".*/\1/p'); \
 	echo "sofka $$V (GitHub release-asset digests):"; \
 	curl -sL https://api.github.com/repos/nklmilojevic/sofka/releases/tags/v$$V \
-	  | jq -r '.assets[] | select(.name | test("(aarch64|x86_64)-unknown-linux-gnu\\.tar\\.gz$$")) | "  \(.name) \(.digest)"'
+	  | jq -r '.assets[] | select(.name | test("(aarch64|x86_64)-unknown-linux-gnu\\.tar\\.gz$$")) | "  \(.name) \(.digest)"'; \
+	V=$$(curl -sL https://api.github.com/repos/astral-sh/uv/releases/latest \
+	     | sed -n 's/.*"tag_name": "v\{0,1\}\([^"]*\)".*/\1/p'); \
+	echo "uv $$V"; \
+	for t in x86_64 aarch64; do \
+	  curl -sL https://github.com/astral-sh/uv/releases/download/$$V/uv-$$t-unknown-linux-gnu.tar.gz.sha256 \
+	    | sed 's/^/  /'; \
+	done
 
 talos-latest: ## Print current talosctl/omnictl versions and checksums, for pinning
 	@for r in siderolabs/talos:talosctl siderolabs/omni:omnictl; do \

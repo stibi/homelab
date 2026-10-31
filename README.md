@@ -158,7 +158,7 @@ make cli-latest
 ```
 
 That prints upgrade data for `gh`, `glab`, `cue`, `age`, `flux`, `helm`,
-`kustomize`, `kubecolor` and `sofka`. Paste it
+`kustomize`, `kubecolor`, `sofka` and `uv`. Paste it
 in, along with the version inside `url` and `archive_path` where applicable.
 
 Things that bite when bumping these:
@@ -166,15 +166,16 @@ Things that bite when bumping these:
 - **Each tool lays its tarball out differently**, which is what `archive_path`
   records: `gh` nests under a versioned directory, `glab` under `bin/`, Helm
   under an architecture directory, `cue` and `flux` put the binary at the
-  archive root, and `age` ships `age-keygen` beside its primary binary. `gh`'s
+  archive root, `age` ships `age-keygen` beside its primary binary, and `uv`
+  ships `uvx` under a target-triple directory. `gh`'s
   path contains the version, so it must be bumped in two places.
 - **`cue` publishes no checksums file** — its sha256 has to be computed by
   hand (`make cli-latest` prints the command). It is also the only one whose
   tarball name carries a `v` prefix.
 - **`cue` has no `--version` flag**; it is `cue version`. That is why
   `version_args` is per-tool.
-- `gh`, `glab`, `flux`, `age`, `helm`, `kustomize`, `k9s`, `kubecolor` and
-  `sofka` are pinned for amd64 and arm64; `cue` is amd64 only.
+- `gh`, `glab`, `flux`, `age`, `helm`, `kustomize`, `k9s`, `kubecolor`,
+  `sofka` and `uv` are pinned for amd64 and arm64; `cue` is amd64 only.
 
 Helm follows the current stable Helm 4 line. Check its
 [version-skew table](https://helm.sh/docs/topics/version_skew/) before bumping:

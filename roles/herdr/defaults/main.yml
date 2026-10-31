@@ -12,3 +12,10 @@ herdr_plugin_node_launcher: /usr/local/bin/node
 
 # herdr names its assets by uname-style arch, not amd64/arm64.
 herdr_arch: "{{ 'aarch64' if ansible_architecture == 'aarch64' else 'x86_64' }}"
+
+# Sessions whose server runs as a systemd user service, herdr@<name>.service.
+# "default" is the unnamed session (~/.config/herdr), as HERDR_SESSION=default
+# resolves to it. A session left out of this list keeps being started the old
+# way, by whichever client attaches first.
+herdr_sessions: []
+herdr_unit_dir: "{{ ansible_user_dir }}/.config/systemd/user"

@@ -1,0 +1,24 @@
+# Managed by Ansible (homelab, role herdr). Local edits are overwritten.
+#
+# One herdr server per session, instance name = session name.
+[Unit]
+Description=herdr server (session %i)
+Documentation=https://herdr.dev/docs/
+
+[Service]
+Type=simple
+Environment=HERDR_SESSION=%i
+WorkingDirectory=%h
+ExecStart={{ herdr_bin_dir }}/herdr server
+# The point of the unit. SIGTERM goes to the server alone, so it saves the
+# layout and stops its own panes before systemd kills whatever is left. Under
+# the default control-group mode the pane shells get SIGTERM at the same moment,
+# and a server that sees every pane exit first saves an empty session over the
+# real one.
+KillMode=mixed
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

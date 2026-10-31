@@ -353,13 +353,45 @@ skew until you restart it yourself:
 
 | Action | Layout | Pane processes / agents |
 |---|---|---|
-| `herdr update --handoff` | kept | **kept** (experimental live handoff) |
+| `herdr update --handoff` | kept | **kept** (experimental live handoff; not under the systemd unit, see below) |
 | `herdr server stop`, then relaunch | restored from `session.json` | **lost** |
 | Machine reboot | restored from `session.json` | **lost** |
 | Detach (`prefix q`) | kept | kept — server keeps running |
 
 Config-only changes need no restart at all: `herdr server reload-config`
 re-reads `config.toml` in place.
+
+### Servers as systemd user services
+
+Each session in `herdr_sessions` runs as `herdr@<session>.service` (instance
+`default` is the unnamed session), enabled with lingering so it starts at boot
+without a login. herdr itself documents no service setup; this exists because
+of a shutdown race. Started by a client, a server lives in the SSH login
+scope, and at shutdown systemd signals everything in it at once. On
+2026-10-20 the `me` server saw all its pane shells exit before it handled its
+own SIGTERM, so it saved an empty session over the real one and came back as a
+single fresh workspace. `KillMode=mixed` signals the server alone and lets it
+stop its panes itself.
+
+The role also installs `polkitd`. herdr asks logind for a shutdown delay to
+save before the host goes down, and without polkit logind refuses that to an
+unprivileged user. That is the upstream mechanism; the unit is the backstop.
+
+The role enables the units but never starts them, since a server already
+running outside its unit owns the socket. A live session moves into its unit
+at the next boot, or now, at the cost of its pane processes:
+
+```sh
+herdr session stop <session> && systemctl --user start herdr@<session>
+```
+
+Under the unit, restart with `systemctl --user restart herdr@<session>`, not
+`herdr update --handoff`: the new server is spawned inside the unit, the old
+one exits, and systemd should then take the remaining processes down with
+it (reasoned from how systemd treats a unit whose main process exits, not
+tested). A
+`herdr session stop` or `herdr server stop` stops the unit too, and the next
+client to attach starts a server outside it again.
 
 Remote attach starts the Herdr bridge directly through SSH, so the server does
 not source `~/.zshenv`. The role therefore installs `/usr/local/bin/node` as a

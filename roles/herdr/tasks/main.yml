@@ -110,3 +110,72 @@
     - herdr_server_status.rc == 0
     - "'running' in (herdr_server_status.stdout | default(''))"
     - herdr_version not in (herdr_server_status.stdout | default(''))
+
+# --- systemd user services ---------------------------------------------
+
+# herdr asks logind for a shutdown delay lock, so it can save its layout before
+# the host stops its panes. logind grants that lock to an unprivileged user only
+# through polkit, and Debian does not install polkitd by default. Without it
+# the request fails with "Access denied" and herdr gets no warning at all.
+- name: Install polkitd so herdr can delay host shutdown
+  become: true
+  ansible.builtin.apt:
+    name: polkitd
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure the systemd user unit directory exists
+  ansible.builtin.file:
+    path: "{{ herdr_unit_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Install the herdr server unit
+  ansible.builtin.template:
+    src: herdr@.service.j2
+    dest: "{{ herdr_unit_dir }}/herdr@.service"
+    mode: "0644"
+
+# Without lingering, the user manager and every service in it start at the
+# first login and stop at the last logout, so the servers would go down
+# whenever the laptop disconnects. With it they start at boot.
+- name: Keep the user manager running without a login
+  become: true
+  ansible.builtin.command:
+    cmd: loginctl enable-linger {{ ansible_user_id }}
+    creates: /var/lib/systemd/linger/{{ ansible_user_id }}
+
+# Enabled only, never started or restarted here. A server already running
+# outside its unit owns the session's socket, and restarting one kills every
+# pane process in it. A live session moves into its unit at the next boot, or
+# by hand; see "herdr" in the README. The unit file does not exist under
+# --check, so there is nothing to enable then.
+- name: Enable a herdr server unit per session
+  ansible.builtin.systemd_service:
+    name: herdr@{{ item }}.service
+    scope: user
+    enabled: true
+    daemon_reload: true
+  loop: "{{ herdr_sessions }}"
+  when: not ansible_check_mode
+
+- name: Check which herdr sessions already run in their unit
+  ansible.builtin.command:
+    cmd: systemctl --user is-active herdr@{{ item }}.service
+  loop: "{{ herdr_sessions }}"
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  register: herdr_unit_active
+
+- name: Note the sessions still outside their unit
+  ansible.builtin.debug:
+    msg: >-
+      herdr@{{ item.item }}.service is enabled but not running. A server
+      already running for "{{ item.item }}" moves into the unit at the next
+      boot. See "herdr" in the README to move it now.
+  loop: "{{ herdr_unit_active.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.rc != 0

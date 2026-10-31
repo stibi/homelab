@@ -6,6 +6,35 @@ Right now that means one host — **zase-prace**, the Debian 13 work VM — but
 the layout is inventory-based so the other Debian boxes can be added without
 restructuring anything.
 
+## The hardware underneath
+
+zase-prace is a QEMU guest on a single Proxmox VE host (`ssh doma-proxmox`).
+That host is not managed by this repo; this section is inventory only.
+
+| | |
+|---|---|
+| Chassis | HP ProLiant DL380p Gen8 (2U rack server) |
+| CPU | 2 × Intel Xeon E5-2680 v2 (Ivy Bridge-EP), 10 cores / 20 threads each — 40 threads, 2 NUMA nodes |
+| Memory | 384 GB DDR3 ECC — 24 × 16 GB dual-rank DIMMs, all slots populated, running at 1333 MT/s |
+| Storage controller | HP Smart Array (Gen8), `hpsa` driver, disks passed through to ZFS |
+| Boot / system | 2 × 300 GB Intel enterprise SATA SSD, ZFS mirror (`rpool`) |
+| VM storage | 4 × 1.2 TB 10k SAS HDD, ZFS striped mirrors (`data`, ~2.2 TB usable) |
+| Spare | 2 × 300 GB 10k SAS HDD, currently unused |
+| Network | 2 × 10 GbE SFP+ (Intel X710), 4 × 1 GbE (Intel I350), 8 × 1 GbE (Broadcom BCM5719); a single 1 GbE port is cabled, bridged as `vmbr0` |
+| Software | Proxmox VE 9 on Debian 13, standalone node (no cluster) |
+
+Things worth knowing:
+
+- **No AVX2.** Ivy Bridge has AVX but not AVX2, and the guests inherit that.
+  This is why `hunk` is compiled from source — see
+  [hunk](#hunk--why-it-is-compiled-not-downloaded).
+- **Legacy BIOS boot via the internal SD card.** The Gen8 cannot boot from
+  disks behind the Smart Array in pass-through mode, so GRUB lives on the
+  internal SD card as well as on both SSDs, kept in sync by
+  `proxmox-boot-tool`. Remember this when replacing the card or the SSDs.
+- The memory is rated for 1600 MT/s but runs at 1333 — expected with every
+  channel fully populated (3 DIMMs per channel) on this platform.
+
 ## Layout
 
 ```

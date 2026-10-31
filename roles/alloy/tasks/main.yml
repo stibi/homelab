@@ -1,0 +1,166 @@
+---
+# Grafana Alloy, shipping node_exporter metrics to Grafana Cloud.
+#
+# Push, not pull: Alloy scrapes node_exporter locally and remote-writes the
+# samples out over HTTPS, so Grafana Cloud never needs a way in to this host.
+#
+# Installed from Grafana's signed apt repository, and like the other apt
+# packages here the version is not pinned — apt verifies the signature on every
+# package, and a collector tracking the vendor's stable channel is fine.
+
+- name: Validate the Alloy configuration
+  ansible.builtin.assert:
+    that:
+      - alloy_remote_write_url | length > 0
+      - alloy_remote_write_username | string | length > 0
+      - node_exporter_bind is defined
+    fail_msg: >-
+      Set alloy_remote_write_url and alloy_remote_write_username in group_vars
+      (from `terraform output` in terraform/grafana-cloud), and run this role
+      together with node_exporter, which resolves the scrape address. The
+      playbook tags node_exporter with `alloy` for that reason.
+    quiet: true
+
+- name: Inspect the manually provisioned Grafana Cloud token
+  become: true
+  ansible.builtin.stat:
+    path: "{{ alloy_token_file }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: alloy_token
+
+- name: Require a nonempty regular token file
+  ansible.builtin.assert:
+    that:
+      - alloy_token.stat.exists
+      - alloy_token.stat.isreg | default(false)
+      - alloy_token.stat.nlink | default(0) == 1
+      - alloy_token.stat.size | default(0) > 0
+    fail_msg: >-
+      Install the Grafana Cloud access policy token at {{ alloy_token_file }}
+      before running this role. See the Grafana Alloy section in README.md.
+    quiet: true
+
+- name: Check whether Alloy is already installed
+  ansible.builtin.stat:
+    path: /usr/bin/alloy
+  register: alloy_binary
+
+- name: Install signed repository prerequisites
+  become: true
+  ansible.builtin.apt:
+    name: [ca-certificates, python3-debian]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# On a first --check run the package, its alloy user and /etc/alloy are only
+# simulated, so everything that depends on them is skipped. Once Alloy is
+# installed, check runs go through the block and show real config diffs.
+- name: Install and configure Alloy
+  become: true
+  when: not ansible_check_mode or alloy_binary.stat.exists
+  block:
+    - name: Add the Grafana signed apt repository
+      ansible.builtin.deb822_repository:
+        name: grafana
+        types: [deb]
+        uris: "{{ alloy_repo_uri }}"
+        suites: stable
+        components: [main]
+        architectures: "{{ alloy_deb_arch }}"
+        signed_by: "{{ alloy_key_url }}"
+        state: present
+        enabled: true
+      register: alloy_repository
+
+    - name: Install Alloy
+      ansible.builtin.apt:
+        name: "{{ alloy_package }}"
+        state: present
+        update_cache: true
+        cache_valid_time: "{{ 0 if alloy_repository is changed else 3600 }}"
+      notify: Restart Alloy
+
+    # The packaged unit runs /usr/lib/alloy/alloy-wrapper with
+    # EnvironmentFile=/etc/default/alloy, so CUSTOM_ARGS is the supported way
+    # to pass flags without overriding the unit.
+    - name: Set the Alloy arguments
+      ansible.builtin.lineinfile:
+        path: "{{ alloy_defaults_file }}"
+        regexp: '^CUSTOM_ARGS='
+        line: 'CUSTOM_ARGS="{{ alloy_custom_args }}"'
+      notify: Restart Alloy
+
+    - name: Create the root-only credential directory
+      ansible.builtin.file:
+        path: "{{ alloy_token_file | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Protect the manually provisioned token
+      ansible.builtin.file:
+        path: "{{ alloy_token_file }}"
+        state: file
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Ensure the systemd drop-in directory exists
+      ansible.builtin.file:
+        path: /etc/systemd/system/alloy.service.d
+        state: directory
+        mode: "0755"
+
+    # LoadCredential copies the root-only token into a private per-service
+    # directory readable by the alloy user, exposed as $CREDENTIALS_DIRECTORY.
+    # tailscaled ordering because the scrape target is the Tailscale address.
+    - name: Pass the token to Alloy as a systemd credential
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/alloy.service.d/credentials.conf
+        mode: "0644"
+        content: |
+          # Managed by Ansible (homelab, alloy role).
+          [Unit]
+          After=tailscaled.service
+
+          [Service]
+          LoadCredential={{ alloy_credential_name }}:{{ alloy_token_file }}
+      notify: Restart Alloy
+
+    - name: Configure Alloy
+      ansible.builtin.template:
+        src: config.alloy.j2
+        dest: "{{ alloy_config_file }}"
+        owner: root
+        group: alloy
+        mode: "0640"
+        # `validate` rather than `fmt`: it also rejects unknown attributes.
+        validate: /usr/bin/alloy validate %s
+      notify: Restart Alloy
+
+    - name: Enable and start Alloy
+      ansible.builtin.systemd_service:
+        name: alloy.service
+        enabled: true
+        state: started
+        daemon_reload: true
+
+# --- verify ------------------------------------------------------------
+
+- name: Flush handlers so the check below sees the final config
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify Alloy reports ready
+  ansible.builtin.uri:
+    url: "http://{{ alloy_http_address }}/-/ready"
+    status_code: 200
+  register: alloy_probe
+  retries: 10
+  delay: 3
+  until: alloy_probe is succeeded
+  when: not ansible_check_mode

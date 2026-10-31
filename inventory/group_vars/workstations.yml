@@ -491,3 +491,12 @@ worktrunk_sha256:
 swap_lv_vg: debian-vg
 swap_lv_name: swap_1
 swap_lv_size_gib: 8
+
+# --- alloy role --------------------------------------------------------
+
+# Grafana Cloud's Prometheus push endpoint and the stack's numeric metrics
+# instance ID, from `terraform output` in terraform/grafana-cloud. Neither is a
+# secret — the access policy token is, and it is provisioned by hand instead.
+# See "Grafana Alloy" in the README.
+alloy_remote_write_url: ""
+alloy_remote_write_username: ""

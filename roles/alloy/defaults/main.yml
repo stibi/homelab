@@ -1,0 +1,28 @@
+---
+# Grafana Cloud's Prometheus endpoint and its numeric instance ID. Both come
+# from `terraform output` in terraform/grafana-cloud and are set in group_vars;
+# empty here so the role fails loudly instead of shipping nowhere.
+alloy_remote_write_url: ""
+alloy_remote_write_username: ""
+
+# The access policy token itself is never in the repo. It is provisioned by
+# hand at this path (root:root 0600) and handed to the non-root service by
+# systemd LoadCredential, the same way vault_agent receives its AppRole IDs.
+alloy_token_file: /etc/alloy/credentials/grafana_cloud_token
+alloy_credential_name: grafana_cloud_token
+
+# 60s rather than Prometheus' usual 15s: node metrics on a workstation do not
+# need more, and it keeps the free tier's data-points-per-minute low.
+alloy_scrape_interval: 60s
+
+# Alloy phones home with anonymous usage statistics unless told not to. Its UI
+# and /metrics stay on the default 127.0.0.1:12345.
+alloy_custom_args: "--disable-reporting"
+alloy_http_address: 127.0.0.1:12345
+
+alloy_package: alloy
+alloy_repo_uri: https://apt.grafana.com
+alloy_key_url: https://apt.grafana.com/gpg.key
+alloy_config_file: /etc/alloy/config.alloy
+alloy_defaults_file: /etc/default/alloy
+alloy_deb_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"

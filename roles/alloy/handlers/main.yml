@@ -1,0 +1,10 @@
+---
+# A restart rather than Alloy's SIGHUP reload: the drop-in and the defaults
+# file only take effect on a fresh start, and a restart costs one missed scrape.
+- name: Restart Alloy
+  become: true
+  ansible.builtin.systemd_service:
+    name: alloy.service
+    state: restarted
+    daemon_reload: true
+  when: not ansible_check_mode

@@ -20,3 +20,11 @@ ansible.local.cfg
 *~
 .idea/
 .vscode/
+
+# Terraform. State is local and holds the Alloy tokens in plaintext, so it must
+# never be committed. The provider lock file is committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log

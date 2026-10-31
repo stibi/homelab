@@ -35,6 +35,9 @@ roles/
   awscli/                         AWS CLI v2, PGP-signature verified
   node_exporter/                  Prometheus node_exporter, bound to Tailscale
   swap/                           zram swap first, the LVM swap volume behind it
+  alloy/                          Grafana Alloy, ships node_exporter to Grafana Cloud
+terraform/
+  grafana-cloud/                  write-only access policy + per-host Alloy tokens
 Makefile                          check / apply wrappers
 ```
 
@@ -507,6 +510,80 @@ node_exporter_listen_address: "0.0.0.0"
 
 The role prints the resulting scrape target at the end of a run, and probes
 `/metrics` to confirm the service actually came up.
+
+## Grafana Alloy
+
+The `alloy` role scrapes the local node_exporter and pushes the samples to
+Grafana Cloud with `prometheus.remote_write`. Nothing listens for Grafana
+Cloud; the host only makes outbound HTTPS requests. Alloy comes from Grafana's
+signed apt repository, unpinned like the other apt packages. Its own UI stays
+on `127.0.0.1:12345`, and usage reporting is off.
+
+The scrape job is `integrations/node_exporter` with `instance` set to the
+inventory hostname. That is what the Linux Server integration in Grafana Cloud
+expects, so installing it (Connections → Linux Server → Install dashboards)
+gives working dashboards without changes. Scraping runs every 60s, which keeps
+well inside the free tier.
+
+### One-off setup
+
+1. **Bootstrap token.** In the Grafana Cloud portal, under Access Policies,
+   create a policy with the `stacks:read`, `accesspolicies:read`,
+   `accesspolicies:write` and `accesspolicies:delete` scopes, then create a
+   token for it. Keep it in 1Password. Only Terraform uses it.
+2. **Terraform.** It reads the stack and creates a `metrics:write` access
+   policy scoped to that one stack, plus one token per host:
+
+   ```sh
+   cd terraform/grafana-cloud
+   export GRAFANA_CLOUD_ACCESS_POLICY_TOKEN=$(op read 'op://<vault>/<item>/credential')
+   export TF_VAR_stack_slug=<slug>      # the <slug> in <slug>.grafana.net
+   terraform init
+   terraform plan
+   terraform apply
+   ```
+
+   State is local (`terraform.tfstate`, gitignored) and **holds the tokens in
+   plaintext**. Keep it out of git and backups you would not trust with the
+   token.
+3. **Endpoint.** Copy the two outputs into `inventory/group_vars/workstations.yml`:
+
+   ```sh
+   terraform output -raw alloy_remote_write_url       # → alloy_remote_write_url
+   terraform output -raw alloy_remote_write_username  # → alloy_remote_write_username
+   ```
+
+4. **Token.** Install it where systemd `LoadCredential` picks it up. Ansible
+   checks the file's metadata but never reads it:
+
+   ```sh
+   sudo install -d -m 0700 /etc/alloy/credentials
+   terraform output -json alloy_tokens | jq -r '.["zase-prace"]' \
+     | sudo install -m 0600 /dev/stdin /etc/alloy/credentials/grafana_cloud_token
+   ```
+
+5. `make check TAGS=alloy`, then `make apply TAGS=alloy`. The tag also runs
+   `node_exporter`, which works out the address Alloy scrapes.
+
+On a first `make check`, everything after the repository prerequisites is
+skipped, since the package is only simulated. Once Alloy is installed, check
+runs show real config diffs.
+
+### Is it shipping?
+
+```sh
+curl -s 127.0.0.1:12345/metrics | grep -E '^prometheus_remote_storage_(samples_total|samples_failed_total)'
+journalctl -u alloy -n 50
+```
+
+`samples_total` should climb while `samples_failed_total` stays at zero. A 401
+in the journal means the token is wrong or revoked. In Grafana Cloud, run
+`up{job="integrations/node_exporter"}` in Explore.
+
+To rotate a token, run `terraform apply -replace='grafana_cloud_access_policy_token.alloy["zase-prace"]'`,
+reinstall the file, then `sudo systemctl restart alloy`. Add a host to
+`alloy_hosts` in `terraform/grafana-cloud/variables.tf` to give it its own
+token.
 
 ## Upgrading codex
 

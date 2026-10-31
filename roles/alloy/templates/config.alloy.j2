@@ -1,0 +1,28 @@
+// Managed by Ansible (homelab, alloy role).
+
+// The node_exporter installed by the node_exporter role, which listens on the
+// Tailscale address only. The job name matches what Grafana Cloud's "Linux
+// Server" integration expects, so its prebuilt dashboards work unmodified.
+prometheus.scrape "node_exporter" {
+  targets = [{
+    "__address__" = {{ node_exporter_bind | to_json }},
+    "instance"    = {{ inventory_hostname | to_json }},
+  }]
+  job_name        = "integrations/node_exporter"
+  scrape_interval = {{ alloy_scrape_interval | to_json }}
+  forward_to      = [prometheus.remote_write.grafana_cloud.receiver]
+}
+
+prometheus.remote_write "grafana_cloud" {
+  endpoint {
+    url = {{ alloy_remote_write_url | to_json }}
+
+    basic_auth {
+      username = {{ alloy_remote_write_username | string | to_json }}
+      // Delivered by systemd LoadCredential, so the token never sits in this
+      // file or in the environment. password_file rather than local.file:
+      // the Prometheus client trims the trailing newline, local.file does not.
+      password_file = sys.env("CREDENTIALS_DIRECTORY") + {{ ('/' ~ alloy_credential_name) | to_json }}
+    }
+  }
+}

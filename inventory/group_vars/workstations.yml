@@ -32,6 +32,10 @@ base_packages:
   # hook — ruff, black, yamllint, detect-secrets — so without this, pre-commit
   # installs fine and then fails the moment it runs a real hook.
   - python3-venv
+  # JDK 25, the current LTS, on Debian's security-supported track. Headless
+  # because this VM has no desktop: the full toolchain minus AWT/Swing's native
+  # libraries and their X11 dependencies.
+  - openjdk-25-jdk-headless
   # Feeds a password to ssh non-interactively. ssh deliberately refuses to read
   # one from stdin or the environment — it opens /dev/tty directly — so sshpass
   # runs ssh inside a pseudo-terminal and answers the prompt for it.

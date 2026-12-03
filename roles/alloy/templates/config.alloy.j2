@@ -21,6 +21,14 @@ prometheus.scrape "node_exporter" {
 prometheus.relabel "node_exporter" {
   forward_to = [prometheus.remote_write.grafana_cloud.receiver]
 
+  // Only what the Linux Server integration's dashboards and alerts query.
+  // The list lives in role defaults (alloy_metrics_allowlist).
+  rule {
+    source_labels = ["__name__"]
+    regex         = {{ alloy_metrics_allowlist | join('|') | to_json }}
+    action        = "keep"
+  }
+
   // Container plumbing. The host's own interfaces (eth0, tailscale0, lo) stay.
   rule {
     source_labels = ["__name__", "device"]

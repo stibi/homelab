@@ -40,6 +40,9 @@
       tags: [vault_agent]
     - role: awscli
       tags: [awscli, aws]
+    # After base, which installs the JDK it runs on.
+    - role: groovy
+      tags: [groovy]
     # Tagged `alloy` as well: it resolves node_exporter_bind, the address the
     # alloy role scrapes, so `--tags alloy` needs it to run too.
     - role: node_exporter

@@ -1,0 +1,135 @@
+---
+# Apache Groovy, from Apache's binary distribution with its PGP signature
+# verified.
+#
+# Debian 13 packages groovy 2.4.21, from 2020. That predates Java 17, so it is
+# not expected to run reliably on the JDK 25 the base role installs, and it
+# would pull in default-jre-headless, a second Java (21). The release
+# zip is plain JARs plus launcher scripts, so it needs nothing beyond the JDK.
+#
+# Apache publishes a detached signature for every artifact. The release
+# managers' keys are committed alongside this role, as in the awscli role, and
+# the signer's fingerprint must be one of those pinned in defaults.
+
+- name: Assert a Groovy version is pinned
+  ansible.builtin.assert:
+    that:
+      - groovy_version | length > 0
+      - groovy_sha256 | length > 0
+    fail_msg: >-
+      groovy_version and groovy_sha256 must be set. See "Groovy" in the README.
+    quiet: true
+
+- name: Check whether this Groovy version is already unpacked
+  ansible.builtin.stat:
+    path: "{{ groovy_install_root }}/groovy-{{ groovy_version }}/bin/groovy"
+  register: groovy_installed
+
+# Everything below is skipped once the version is in place, so a re-run costs
+# one stat and a version bump installs beside the old one.
+- name: Install Groovy {{ groovy_version }}
+  when:
+    - not groovy_installed.stat.exists
+    - not ansible_check_mode
+  block:
+    - name: Ensure the download and install directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ groovy_cache_dir }}"
+        - "{{ groovy_install_root }}"
+
+    - name: Stage the Groovy release signing keys
+      ansible.builtin.copy:
+        src: groovy-release.asc
+        dest: "{{ groovy_cache_dir }}/groovy-release.asc"
+        mode: "0644"
+
+    - name: Import the signing keys into a dedicated keyring
+      ansible.builtin.command:
+        cmd: >-
+          gpg --no-default-keyring --keyring {{ groovy_keyring | quote }}
+          --import {{ (groovy_cache_dir ~ '/groovy-release.asc') | quote }}
+      changed_when: true
+
+    - name: Download the release archive
+      ansible.builtin.get_url:
+        url: "https://downloads.apache.org/groovy/{{ groovy_version }}/distribution/apache-groovy-binary-{{ groovy_version }}.zip"
+        dest: "{{ groovy_cache_dir }}/apache-groovy-binary-{{ groovy_version }}.zip"
+        checksum: "sha256:{{ groovy_sha256 }}"
+        mode: "0644"
+
+    - name: Download the release signature
+      ansible.builtin.get_url:
+        url: "https://downloads.apache.org/groovy/{{ groovy_version }}/distribution/apache-groovy-binary-{{ groovy_version }}.zip.asc"
+        dest: "{{ groovy_cache_dir }}/apache-groovy-binary-{{ groovy_version }}.zip.asc"
+        mode: "0644"
+
+    - name: Verify the release signature
+      ansible.builtin.command:
+        cmd: >-
+          gpg --no-default-keyring --keyring {{ groovy_keyring | quote }}
+          --status-fd 1 --verify
+          {{ (groovy_cache_dir ~ '/apache-groovy-binary-' ~ groovy_version ~ '.zip.asc') | quote }}
+          {{ (groovy_cache_dir ~ '/apache-groovy-binary-' ~ groovy_version ~ '.zip') | quote }}
+      changed_when: false
+      register: groovy_signature
+
+    # A good signature alone is not enough: it only says some key in the
+    # keyring signed the archive, and a tampered key file in the repo would
+    # verify a tampered archive. The last field of VALIDSIG is the signer's
+    # primary-key fingerprint, and that is what must be pinned. Checking the
+    # signer, rather than listing the keyring, also covers subkey signatures
+    # and any extra key smuggled into the file.
+    - name: Assert the archive was signed by a pinned release manager
+      ansible.builtin.assert:
+        that:
+          - >-
+            groovy_signature.stdout_lines
+            | select('match', '^\[GNUPG:\] VALIDSIG ')
+            | map('split')
+            | map('last')
+            | select('in', groovy_key_fingerprints)
+            | list
+            | length > 0
+        fail_msg: >-
+          The signature is valid, but not from a key in groovy_key_fingerprints.
+        quiet: true
+
+    # The archive's single top-level directory is groovy-<version>.
+    - name: Unpack the release
+      ansible.builtin.unarchive:
+        src: "{{ groovy_cache_dir }}/apache-groovy-binary-{{ groovy_version }}.zip"
+        dest: "{{ groovy_install_root }}"
+        remote_src: true
+
+# The launchers resolve their own symlinks to find GROOVY_HOME, and find Java
+# through `javac` on PATH, so neither GROOVY_HOME nor JAVA_HOME has to be set.
+- name: Link the Groovy commands onto PATH
+  ansible.builtin.file:
+    src: "{{ groovy_install_root }}/groovy-{{ groovy_version }}/bin/{{ item }}"
+    dest: "{{ groovy_bin_dir }}/{{ item }}"
+    state: link
+    force: true
+  loop: "{{ groovy_commands }}"
+  when: not ansible_check_mode
+
+- name: Read back the installed Groovy version
+  ansible.builtin.command:
+    cmd: "{{ groovy_bin_dir }}/groovy --version"
+  changed_when: false
+  when: not ansible_check_mode
+  register: groovy_reported
+
+- name: Assert Groovy matches the pinned version
+  ansible.builtin.assert:
+    that:
+      - >-
+        ("Groovy Version: " ~ groovy_version ~ " ") in groovy_reported.stdout
+    fail_msg: >-
+      Expected {{ groovy_version }} but groovy reports
+      "{{ groovy_reported.stdout | default('') | trim }}".
+    quiet: true
+  when: not ansible_check_mode

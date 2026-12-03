@@ -478,6 +478,15 @@ herdr_sessions:
 # against the key committed in roles/awscli/files/.
 awscli_version: 2.36.36
 
+# --- groovy role -------------------------------------------------------
+
+# Groovy 5.1 is the current stable line (JDK 11+); 6.0 is still a work in
+# progress upstream. Debian 13's groovy is 2.4.21. The sha256 is Apache's own
+# published one, and the role also verifies the PGP signature against the keys
+# in roles/groovy/files/.
+groovy_version: 5.1.3
+groovy_sha256: 9f53e2c2a4e570f7ca8d04df64738c1d83af29834da7a6bcad9014601f67a014
+
 # --- worktrunk role ----------------------------------------------------
 
 # Checksums are from the sha256.sum published with the v0.77.0 release.

@@ -1,0 +1,30 @@
+---
+# Overridden in inventory/group_vars/workstations.yml.
+groovy_version: ""
+groovy_sha256: ""
+
+# Fingerprints of the release managers allowed to sign a Groovy release,
+# asserted after import so a swapped key file cannot pass unnoticed. Paul King
+# signed 5.1.3; the fingerprint matches Apache's KEYS file, his
+# people.apache.org key listing and keys.openpgp.org. A release signed by
+# another release manager needs their key appended to
+# files/groovy-release.asc and their fingerprint added here.
+groovy_key_fingerprints:
+  - 34441E504A937F43EB0DAEF96A65176A0FB1CD0B
+
+# Each version unpacks into its own groovy-<version> directory under here.
+groovy_install_root: "{{ ansible_user_dir }}/.local/share/groovy"
+groovy_bin_dir: "{{ ansible_user_dir }}/.local/bin"
+groovy_cache_dir: "{{ ansible_user_dir }}/.cache/ansible-downloads"
+# Dedicated keyring so nothing is added to the user's default GPG keyring.
+groovy_keyring: "{{ ansible_user_dir }}/.cache/ansible-downloads/groovy-keyring.gpg"
+
+# Linked onto PATH. groovyConsole is left out: it is a Swing GUI, and the JDK
+# here is headless.
+groovy_commands:
+  - groovy
+  - groovyc
+  - groovysh
+  - groovydoc
+  - grape
+  - java2groovy

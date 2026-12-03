@@ -62,6 +62,7 @@ roles/
   vault/                          HashiCorp Vault CLI from its release archive
   vault_agent/                    AppRole auto-auth and a loopback Vault API proxy
   awscli/                         AWS CLI v2, PGP-signature verified
+  groovy/                         Apache Groovy, PGP-signature verified
   node_exporter/                  Prometheus node_exporter, bound to Tailscale
   swap/                           zram swap first, the LVM swap volume behind it
   alloy/                          Grafana Alloy, ships node_exporter to Grafana Cloud
@@ -306,6 +307,36 @@ installer when an install already exists.
 curl -sSL 'https://api.github.com/repos/aws/aws-cli/tags?per_page=20' \
   | jq -r '.[].name' | grep -E '^2\.' | head -1
 ```
+
+## Groovy
+
+Apache's binary distribution, unpacked to
+`~/.local/share/groovy/groovy-<version>/` with its commands linked into
+`~/.local/bin`. It runs on the JDK from the base role, which it finds through
+`javac` on PATH, so neither `JAVA_HOME` nor `GROOVY_HOME` needs setting.
+`groovyConsole` is not linked: it is a Swing GUI and the JDK is headless.
+
+Debian 13's `groovy` package is 2.4.21 from 2020. It is too old for JDK 25,
+and it would pull in a second Java (`default-jre-headless`, 21).
+
+The archive is checked twice: against Apache's published sha256, and against
+its detached PGP signature. The role asserts that the signer's primary-key
+fingerprint is one of `groovy_key_fingerprints`, rather than only that some
+key in the file signed it. Groovy has several release managers. If a new
+release is signed by someone other than Paul King, the role fails until their
+key is appended to `roles/groovy/files/groovy-release.asc` and their
+fingerprint added. Take it from <https://downloads.apache.org/groovy/KEYS> and
+cross-check it at `https://people.apache.org/keys/committer/<id>.asc`.
+
+To upgrade, bump `groovy_version` and `groovy_sha256`:
+
+```sh
+V=<version>
+curl -sL https://downloads.apache.org/groovy/$V/distribution/apache-groovy-binary-$V.zip.sha256
+```
+
+Each version unpacks beside the previous one, and the links move to the new
+one. Remove an old `groovy-<version>` directory by hand.
 
 ## Vault CLI
 

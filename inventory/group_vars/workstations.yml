@@ -511,5 +511,5 @@ swap_lv_size_gib: 8
 # instance ID, from `terraform output` in terraform/grafana-cloud. Neither is a
 # secret — the access policy token is, and it is provisioned by hand instead.
 # See "Grafana Alloy" in the README.
-alloy_remote_write_url: ""
-alloy_remote_write_username: ""
+alloy_remote_write_url: "https://prometheus-prod-65-prod-eu-west-2.grafana.net/api/prom/push"
+alloy_remote_write_username: "3687885"

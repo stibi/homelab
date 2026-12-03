@@ -10,7 +10,31 @@ prometheus.scrape "node_exporter" {
   }]
   job_name        = "integrations/node_exporter"
   scrape_interval = {{ alloy_scrape_interval | to_json }}
-  forward_to      = [prometheus.remote_write.grafana_cloud.receiver]
+  forward_to      = [prometheus.relabel.node_exporter.receiver]
+}
+
+// Keeps the free tier's 10k active series in reach. Unfiltered, this host
+// sends about 6,000, three quarters of them from Docker's per-container veth
+// interfaces. Those also churn, so every new container adds series on top of
+// the old ones. Filtered here rather than in node_exporter, which keeps
+// serving the full set to anything scraping it over Tailscale.
+prometheus.relabel "node_exporter" {
+  forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+
+  // Container plumbing. The host's own interfaces (eth0, tailscale0, lo) stay.
+  rule {
+    source_labels = ["__name__", "device"]
+    regex         = "node_network_.+;(veth.*|br-.*|docker0)"
+    action        = "drop"
+  }
+
+  // One series per unit per state, ~160 units × 5 states. Only "failed" is
+  // worth alerting on; its value says whether the unit is in that state.
+  rule {
+    source_labels = ["__name__", "state"]
+    regex         = "node_systemd_unit_state;(activating|active|deactivating|inactive)"
+    action        = "drop"
+  }
 }
 
 prometheus.remote_write "grafana_cloud" {

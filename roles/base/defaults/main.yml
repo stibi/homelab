@@ -1,3 +1,10 @@
 ---
 # Overridden in inventory/group_vars/workstations.yml.
 base_packages: []
+
+# See "Raise the inotify limits" in tasks/main.yml. max_user_watches is pinned
+# at the kernel's usual auto-sized value for this much RAM, so it cannot drop
+# if the VM's memory is ever reduced.
+base_inotify_sysctl:
+  fs.inotify.max_user_instances: 1024
+  fs.inotify.max_user_watches: 524288

@@ -15,3 +15,21 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+
+# The default of 128 inotify instances per user is far too few for this host.
+# Every agent herdr runs here holds several (Claude Code alone opened 118
+# across ~180 processes on 2026-12-20), and once the user is at the limit
+# anything else under that UID that wants one fails with "Failed to allocate
+# directory watch: Too many open files". That includes the user's systemd
+# manager when apt asks it to reload during an upgrade. Each instance costs
+# little kernel memory, so the limit is raised a long way rather than tuned.
+- name: Raise the inotify limits
+  become: true
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/90-inotify.conf
+    reload: true
+  loop: "{{ base_inotify_sysctl | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}={{ item.value }}"

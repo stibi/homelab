@@ -1,0 +1,69 @@
+---
+# PostgreSQL from Debian (17 on trixie), local-only.
+#
+# Debian's defaults are kept: it listens on localhost and the Unix socket,
+# and local socket connections use peer authentication. Services on the same
+# host connect over the socket as their own OS user, so there are no database
+# passwords to generate or store.
+#
+# Roles and databases are made with the client tools rather than the
+# community.postgresql modules, so the repo keeps needing nothing beyond
+# ansible-core.
+
+- name: Install PostgreSQL
+  ansible.builtin.apt:
+    name: postgresql
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Enable and start PostgreSQL
+  ansible.builtin.systemd_service:
+    name: postgresql
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+# Names are spliced into SQL and command lines below; plain identifiers only.
+- name: Assert the database and role names are plain identifiers
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^[a-z_][a-z0-9_]*$')
+      - item.owner is match('^[a-z_][a-z0-9_]*$')
+    fail_msg: "postgresql_databases entries must be lowercase identifiers: {{ item }}"
+    quiet: true
+  loop: "{{ postgresql_databases }}"
+
+# Everything below needs a running server, which --check on a fresh host
+# does not have.
+- name: Create roles and databases
+  when: not ansible_check_mode
+  become_user: postgres
+  block:
+    - name: Read the existing login roles
+      ansible.builtin.command:
+        cmd: psql -XtAc "SELECT rolname FROM pg_roles"
+      register: postgresql_roles
+      changed_when: false
+
+    - name: Create the owner roles
+      ansible.builtin.command:
+        argv: [createuser, --no-superuser, --no-createdb, --no-createrole, "{{ item }}"]
+      loop: "{{ postgresql_databases | map(attribute='owner') | unique }}"
+      when: item not in postgresql_roles.stdout_lines
+      changed_when: true
+
+    - name: Read the existing databases
+      ansible.builtin.command:
+        cmd: psql -XtAc "SELECT datname FROM pg_database"
+      register: postgresql_dbs
+      changed_when: false
+
+    - name: Create the databases
+      ansible.builtin.command:
+        argv: [createdb, --owner, "{{ item.owner }}", "{{ item.name }}"]
+      loop: "{{ postgresql_databases }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: item.name not in postgresql_dbs.stdout_lines
+      changed_when: true

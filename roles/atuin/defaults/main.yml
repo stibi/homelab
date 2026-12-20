@@ -1,0 +1,22 @@
+---
+# Overridden in inventory/group_vars/workstations.yml.
+atuin_version: ""
+atuin_sha256: {}
+
+atuin_bin_dir: "{{ ansible_user_dir }}/.local/bin"
+# Not ~/.local/share/atuin, as the worktrunk role this was copied from would
+# have it: that is Atuin's own data directory (history.db and the encryption
+# key), and versioned binary directories have no business beside them.
+atuin_share_dir: "{{ ansible_user_dir }}/.local/lib/atuin"
+atuin_cache_dir: "{{ ansible_user_dir }}/.cache/ansible-downloads"
+
+atuin_target: >-
+  {{ 'aarch64-unknown-linux-gnu'
+     if ansible_architecture == 'aarch64'
+     else 'x86_64-unknown-linux-gnu' }}
+# Versioned file name: upstream's asset name carries no version, and a shared
+# cache path would let a stale archive fail the checksum after a bump.
+atuin_asset: "atuin-{{ atuin_target }}.tar.gz"
+atuin_cache_file: "atuin-{{ atuin_version }}-{{ atuin_target }}.tar.gz"
+atuin_binaries:
+  - atuin

@@ -30,6 +30,8 @@
       tags: [herdr]
     - role: worktrunk
       tags: [worktrunk, wt]
+    - role: atuin
+      tags: [atuin]
     - role: agent_browser
       tags: [agent_browser, browser]
     - role: onepassword

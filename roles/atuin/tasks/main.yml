@@ -1,0 +1,101 @@
+---
+# Atuin client: shell history in SQLite, synced end-to-end encrypted to the
+# self-hosted server on moje (roles/atuin_server). Configuration and the zsh
+# hook live in the dotfiles repo (`atuin` stow package and 70-tools.zsh); this
+# role only installs the binary.
+#
+# Upstream publishes a .sha256 beside each release archive, and the pins are
+# from those files. The prebuilt x86_64 binary targets baseline x86-64, so,
+# unlike hunk, it runs on this AVX-without-AVX2 CPU.
+
+- name: Assert Atuin is pinned for this architecture
+  ansible.builtin.assert:
+    that:
+      - atuin_version | length > 0
+      - atuin_sha256[atuin_target] | default('') | length > 0
+    fail_msg: >-
+      Atuin needs a version and a sha256 for {{ atuin_target }}.
+      See "Atuin client" in the README.
+    quiet: true
+
+# No mode set: the bin and cache directories are shared with other roles, so
+# preserve their existing permissions rather than churning them.
+- name: Ensure the Atuin directories exist  # noqa risky-file-permissions
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+  loop:
+    - "{{ atuin_bin_dir }}"
+    - "{{ atuin_share_dir }}/{{ atuin_version }}"
+    - "{{ atuin_cache_dir }}"
+
+- name: Check whether this Atuin version is already unpacked
+  ansible.builtin.stat:
+    path: "{{ atuin_share_dir }}/{{ atuin_version }}/{{ item }}"
+  loop: "{{ atuin_binaries }}"
+  register: atuin_installed
+
+- name: Download the Atuin release archive
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/atuinsh/atuin/releases/download/v{{ atuin_version }}/{{ atuin_asset }}
+    dest: "{{ atuin_cache_dir }}/{{ atuin_cache_file }}"
+    checksum: "sha256:{{ atuin_sha256[atuin_target] }}"
+    mode: "0644"
+  when:
+    - >-
+      atuin_installed.results
+      | selectattr('stat.exists', 'equalto', false)
+      | list
+      | length > 0
+    - not ansible_check_mode
+
+# Keep the accompanying license and release notes beside the binaries. The
+# archive has one target-triple directory at its root, hence strip-components.
+- name: Unpack Atuin into its versioned directory
+  ansible.builtin.unarchive:
+    src: "{{ atuin_cache_dir }}/{{ atuin_cache_file }}"
+    dest: "{{ atuin_share_dir }}/{{ atuin_version }}"
+    remote_src: true
+    extra_opts:
+      - --strip-components=1
+  when:
+    - >-
+      atuin_installed.results
+      | selectattr('stat.exists', 'equalto', false)
+      | list
+      | length > 0
+    - not ansible_check_mode
+
+- name: Ensure the Atuin binaries are executable
+  ansible.builtin.file:
+    path: "{{ atuin_share_dir }}/{{ atuin_version }}/{{ item }}"
+    mode: "0755"
+  loop: "{{ atuin_binaries }}"
+  when: not ansible_check_mode
+
+- name: Link Atuin onto PATH
+  ansible.builtin.file:
+    src: "{{ atuin_share_dir }}/{{ atuin_version }}/{{ item }}"
+    dest: "{{ atuin_bin_dir }}/{{ item }}"
+    state: link
+    force: true
+  loop: "{{ atuin_binaries }}"
+  when: not ansible_check_mode
+
+- name: Read back the installed Atuin version
+  ansible.builtin.command:
+    cmd: "{{ atuin_bin_dir }}/atuin --version"
+  changed_when: false
+  when: not ansible_check_mode
+  register: atuin_reported
+
+- name: Assert Atuin matches the pinned version
+  ansible.builtin.assert:
+    that:
+      - atuin_version in atuin_reported.stdout
+    fail_msg: >-
+      Expected {{ atuin_version }} but Atuin reports
+      "{{ atuin_reported.stdout | default('') | trim }}".
+    quiet: true
+  when: not ansible_check_mode

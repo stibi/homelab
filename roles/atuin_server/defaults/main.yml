@@ -1,0 +1,34 @@
+---
+# Overridden in inventory/group_vars/servers.yml.
+atuin_server_version: ""
+atuin_server_sha256: {}
+
+atuin_server_target: "{{ 'aarch64' if ansible_architecture == 'aarch64' else 'x86_64' }}-unknown-linux-gnu"
+atuin_server_asset: "atuin-server-{{ atuin_server_target }}.tar.gz"
+atuin_server_bin: /usr/local/bin/atuin-server
+atuin_server_cache_dir: /var/cache/ansible-downloads
+atuin_server_config_dir: /etc/atuin
+atuin_server_user: atuin
+
+# All interfaces. Two kinds of client reach this host by different paths:
+#   - VMs on the home Proxmox host (zase-prace) sync over the home LAN. They
+#     are on other tailnets (zase-prace is a tagged node on the work tailnet),
+#     so the Tailscale address is unreachable from them.
+#   - The MacBook syncs over Tailscale: the node is shared from the personal
+#     tailnet to the work account, so it works while the Mac sits on the work
+#     tailnet, at home or away.
+# Binding only the Tailscale IP, as node_exporter does on zase-prace, would
+# cut off the first group. Plain HTTP on the LAN is acceptable: the clients
+# encrypt history end to end before upload, so the server only stores
+# ciphertext. The LAN address is a DHCP reservation on the UniFi router.
+atuin_server_listen_address: 0.0.0.0
+atuin_server_port: 8888
+
+# Accounts are made with `atuin-server admin user create` instead; see the
+# README. Turn this on only briefly, if at all.
+atuin_server_open_registration: false
+
+# Unix socket, peer authentication: the service runs as OS user `atuin`, so
+# it logs in as role `atuin` with no password. The postgresql role creates the
+# role and database. The `host` parameter, being a path, selects the socket.
+atuin_server_db_uri: "postgres://atuin@localhost/atuin?host=/run/postgresql"

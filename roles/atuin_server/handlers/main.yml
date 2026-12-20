@@ -1,0 +1,8 @@
+---
+# Not under --check: on a fresh host the unit file was only simulated.
+- name: Restart atuin-server
+  ansible.builtin.systemd_service:
+    name: atuin-server
+    state: restarted
+    daemon_reload: true
+  when: not ansible_check_mode

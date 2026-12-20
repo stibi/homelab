@@ -1,8 +1,9 @@
 # Working in this repo
 
-Ansible that provisions and personalises workstation-class hosts. Today that is
-one host: `zase-prace`, a Debian 13 work VM, managed **from itself** over
-`ansible_connection: local`.
+Ansible that provisions and personalises the home machines. Today that is
+`zase-prace`, a Debian 13 work VM managed **from itself** over
+`ansible_connection: local` (`playbooks/workstation.yml`), and the service VM
+`moje`, reached over SSH (`playbooks/server.yml`).
 
 Read `README.md` first — it carries per-tool upgrade recipes (kubectl, codex,
 herdr, hunk and others), and those recipes encode real gotchas.
@@ -26,7 +27,8 @@ make check TAGS=<role>   # scope to one role
 
 ## Layout
 
-- `inventory/group_vars/workstations.yml` — **every version pin lives here.**
+- `inventory/group_vars/<group>.yml` — **every version pin lives here**
+  (`workstations.yml`, `servers.yml`).
   Roles carry no versions of their own; `defaults/main.yml` holds empty strings
   and the role asserts on a missing pin rather than silently building a bad URL.
 - `roles/` — one per tool or concern.
@@ -48,8 +50,8 @@ there because a later task would otherwise fail against state an earlier,
 simulated task did not actually create. Removing them breaks `make check`.
 
 **Verification tiers for downloads.** Roughly, in descending order of trust:
-vendor PGP signature (awscli, onepassword, groovy) → upstream-published checksum
-(kubectl, gh, glab, flux, k9s, talosctl, omnictl, vault, packer) → checksum computed once by
+vendor PGP signature (awscli, onepassword, groovy, tailscale) → upstream-published checksum
+(kubectl, gh, glab, flux, k9s, talosctl, omnictl, vault, packer, atuin, atuin-server) → checksum computed once by
 hand and pinned from then on, trust-on-first-use (kubie, cue, krr, herdr). The
 comments say which is which. That distinction is deliberate — see the open
 question in `docs/renovate.md` before automating any of it away.

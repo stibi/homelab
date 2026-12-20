@@ -1,0 +1,84 @@
+---
+# Tailscale, from Tailscale's own signed apt repository.
+#
+# The same route as the onepassword role, for the same reason: tailscaled is
+# a root daemon that holds the node's tailnet identity, and apt verifies the
+# vendor's signature on every install and upgrade. Unlike that role, the key
+# is committed (files/tailscale-archive-keyring.asc, fingerprint
+# 2596 A99E AAB3 3821 893C  0A79 458C A832 957F 5868) rather than fetched on
+# each run, so a compromised download site cannot swap it.
+#
+# Version is not pinned, like every other apt package here.
+
+- name: Add the Tailscale apt repository
+  ansible.builtin.deb822_repository:
+    name: tailscale
+    types: [deb]
+    uris: "{{ tailscale_repo_uri }}"
+    suites: "{{ tailscale_repo_suite }}"
+    components: main
+    signed_by: "{{ lookup('ansible.builtin.file', 'tailscale-archive-keyring.asc') }}"
+    enabled: true
+    state: present
+  register: tailscale_repo
+
+# Skipped under --check: the repository above is only simulated there.
+- name: Install Tailscale
+  ansible.builtin.apt:
+    name: tailscale
+    state: present
+    update_cache: true
+    cache_valid_time: "{{ 0 if tailscale_repo is changed else 3600 }}"
+  when: not ansible_check_mode
+
+- name: Enable and start tailscaled
+  ansible.builtin.systemd_service:
+    name: tailscaled
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+# --- log in ------------------------------------------------------------
+
+# check_mode: false because this only reads. failed_when: false so a missing
+# binary (first --check run) reads as "not logged in" rather than aborting.
+- name: Read the Tailscale login state
+  ansible.builtin.command:
+    cmd: tailscale status --json
+  register: tailscale_status_raw
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Parse the login state
+  ansible.builtin.set_fact:
+    tailscale_backend_state: >-
+      {{ (tailscale_status_raw.stdout | from_json).BackendState
+         if tailscale_status_raw.rc == 0 else 'NotInstalled' }}
+
+# The key is single-use or reusable depending on how it was minted; either
+# way it is only needed once, and the node keeps its identity in
+# /var/lib/tailscale afterwards.
+- name: Log in with the auth key
+  ansible.builtin.command:
+    argv: >-
+      {{ ['tailscale', 'up',
+          '--auth-key=' ~ tailscale_authkey,
+          '--hostname=' ~ tailscale_hostname] + tailscale_up_args }}
+  no_log: true
+  changed_when: true
+  when:
+    - tailscale_backend_state != 'Running'
+    - tailscale_authkey | length > 0
+    - not ansible_check_mode
+
+- name: Explain how to finish the login by hand
+  ansible.builtin.debug:
+    msg: >-
+      Tailscale is not logged in (state: {{ tailscale_backend_state }}).
+      Either re-run with TAILSCALE_AUTHKEY set, or on the host run
+      `sudo tailscale up --hostname={{ tailscale_hostname }}
+      {{ tailscale_up_args | join(' ') }}` and open the URL it prints.
+  when:
+    - tailscale_backend_state != 'Running'
+    - tailscale_authkey | length == 0

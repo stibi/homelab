@@ -1,0 +1,7 @@
+# Managed by Ansible (homelab, atuin_server role). Edits here are overwritten.
+# All keys: `atuin-server default-config`.
+
+host = "{{ atuin_server_listen_address }}"
+port = {{ atuin_server_port }}
+open_registration = {{ atuin_server_open_registration | bool | lower }}
+db_uri = "{{ atuin_server_db_uri }}"

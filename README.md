@@ -43,6 +43,7 @@ inventory/
   hosts.yml                       zase-prace (managed locally)
   group_vars/workstations.yml     package lists, dotfiles settings
 playbooks/workstation.yml         base + shell
+playbooks/server.yml              service VMs (group `servers`): moje
 roles/
   base/                           apt packages every box should have
   shell/                          zsh, starship, plugins, dotfiles via stow
@@ -57,6 +58,7 @@ roles/
   hunk/                           hunk, compiled from source (CPU has no AVX2)
   herdr/                          herdr binary (does NOT restart the server)
   worktrunk/                      Worktrunk (`wt` and `git wt`)
+  atuin/                          Atuin client (synced shell history)
   agent_browser/                  Agent Browser + pinned Chrome for Testing
   onepassword/                    1Password CLI from the vendor's signed apt repo
   vault/                          HashiCorp Vault CLI from its release archive
@@ -67,9 +69,12 @@ roles/
   node_exporter/                  Prometheus node_exporter, bound to Tailscale
   swap/                           zram swap first, the LVM swap volume behind it
   alloy/                          Grafana Alloy, ships node_exporter to Grafana Cloud
-terraform/
+  tailscale/                      (servers) Tailscale from its signed apt repo
+  postgresql/                     (servers) local PostgreSQL, peer-auth databases
+  atuin_server/                   (servers) Atuin sync server as a systemd service
 packer/
   debian13/                       Debian 13 VM template for the Proxmox host
+terraform/
   grafana-cloud/                  write-only access policy + per-host Alloy tokens
 Makefile                          check / apply wrappers
 ```
@@ -88,6 +93,13 @@ Target a single host or role when iterating:
 
 ```sh
 make apply LIMIT=zase-prace TAGS=shell
+```
+
+The service VMs have their own playbook:
+
+```sh
+make check PLAYBOOK=playbooks/server.yml
+make apply PLAYBOOK=playbooks/server.yml TAGS=atuin
 ```
 
 ## What the shell role does
@@ -801,6 +813,76 @@ sudo lvextend -r -L +<N>G debian-vg/home   # optional; -r grows the filesystem
 
 All of that works online, without a reboot. `growpart` is in
 `cloud-guest-utils`.
+
+## moje: Tailscale, PostgreSQL and the Atuin server
+
+`moje` (VM 105, `ssh doma-moje`) is a clone of the `packer/debian13` template,
+in the `servers` group and provisioned by `playbooks/server.yml`. Its pins live
+in `inventory/group_vars/servers.yml`.
+
+### Tailscale
+
+From Tailscale's apt repository, with the signing key committed in the role
+rather than downloaded each run. The node is `doma-moje` on the same tailnet as
+zase-prace. The first login is the one manual step: either export
+`TAILSCALE_AUTHKEY` before `make apply`, or run
+`sudo tailscale up --hostname=doma-moje` on the host and open the URL.
+
+### Atuin server
+
+`atuin-server` from the upstream release archive, checked against the `.sha256`
+published beside it, run by upstream's hardened systemd unit as user `atuin`.
+It uses PostgreSQL on the same host over the Unix socket, with peer
+authentication, so there is no database password anywhere. It listens on all
+interfaces, port 8888, because its clients arrive two ways:
+
+- VMs on the Proxmox host (zase-prace) sync over the home LAN, at
+  `http://moje.localdomain:8888`. The UniFi router registers DHCP hostnames
+  under `.localdomain`, and 192.168.1.168 is a reservation. They are on other
+  tailnets, so they cannot use moje's Tailscale name.
+- The MacBook syncs over Tailscale, at `http://doma-moje.tail2f667.ts.net:8888`.
+  `doma-moje` is shared from the personal tailnet to the work account, so this
+  works while the Mac is on the work tailnet, at home or away. The full
+  MagicDNS name resolves from the work tailnet too; the short `doma-moje`
+  would depend on which tailnet the Mac is on.
+
+Plain HTTP on the LAN is acceptable because the Atuin client encrypts history
+before upload; the server only stores ciphertext.
+
+Registration is closed. Make accounts on the server instead:
+
+```sh
+ssh doma-moje
+sudo -u atuin ATUIN_CONFIG_DIR=/etc/atuin atuin-server admin user create --email <email> <username>
+```
+
+Clients then point `sync_address` in `~/.config/atuin/config.toml` at one of
+the two addresses above and run `atuin login -u <username>`.
+
+To upgrade, set `atuin_server_version` and both checksums:
+
+```sh
+V=$(curl -sL https://api.github.com/repos/atuinsh/atuin/releases/latest | jq -r .tag_name)
+echo "$V"
+for t in x86_64 aarch64; do
+  curl -sL "https://github.com/atuinsh/atuin/releases/download/$V/atuin-server-$t-unknown-linux-gnu.tar.gz.sha256"
+done
+```
+
+The server has no web UI and needs no day-to-day care: it stores encrypted
+blobs it cannot read. The thing worth backing up is the client's encryption
+key (`atuin key`), not the database. Without the key the synced history is
+unreadable; with it, any client can rebuild the server from its local copy.
+
+### Atuin client
+
+The `atuin` role installs the client on zase-prace into
+`~/.local/lib/atuin/<version>` and links it into `~/.local/bin`. Configuration
+is the `atuin` stow package in the dotfiles repo; the zsh hook is in
+`zsh-linux-zase-prace-vm/.zshrc.d/70-tools.zsh`, which also points this VM at
+moje's LAN address. Keep `atuin_version` in step with `atuin_server_version`.
+Upgrade with the server recipe above, using the `atuin-$t-unknown-linux-gnu`
+asset names.
 
 ## Adding another host
 

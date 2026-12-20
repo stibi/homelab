@@ -100,6 +100,7 @@ shell_stow_packages:
   - herdr
   - nvim
   - sofka
+  - atuin
 
 # Paths the stow package owns. A pre-existing *regular file* at any of these
 # would make stow abort, so the role moves it aside first.
@@ -119,6 +120,7 @@ shell_stow_targets:
   - "{{ ansible_user_dir }}/.config/tig/catppuccin-latte.tigrc"
   - "{{ ansible_user_dir }}/.config/tig/catppuccin-mocha.tigrc"
   - "{{ ansible_user_dir }}/.config/sofka/config.toml"
+  - "{{ ansible_user_dir }}/.config/atuin/config.toml"
 
 # ~/.gitconfig is portable and stowed from the dotfiles repo. Keep this
 # host-specific helper separate so `glab auth login` integration survives
@@ -496,6 +498,15 @@ awscli_version: 2.36.36
 # in roles/groovy/files/.
 groovy_version: 5.1.3
 groovy_sha256: 9f53e2c2a4e570f7ca8d04df64738c1d83af29834da7a6bcad9014601f67a014
+
+# --- atuin role --------------------------------------------------------
+
+# The client. Checksums are from the .sha256 files published beside the
+# v18.29.0 archives. Keep it in step with atuin_server_version in servers.yml.
+atuin_version: 18.29.0
+atuin_sha256:
+  x86_64-unknown-linux-gnu: 5cfb3fdd75cbc5ca17c3d709381d67fc2dcc83f34234c957264dad0a15d3cca6
+  aarch64-unknown-linux-gnu: f173d4ee3200c43970c4e960815d6ecc408c3e2b6627a5605ae70f39073f7b35
 
 # --- worktrunk role ----------------------------------------------------
 

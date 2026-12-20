@@ -1,0 +1,10 @@
+---
+# Databases to create, each owned by a login role of the same name as its
+# owner. No passwords: Debian's pg_hba.conf gives local Unix-socket
+# connections `peer` authentication, so a service running as OS user X can log
+# in as role X and nobody else. Set by the roles' consumers in group_vars.
+#
+#   postgresql_databases:
+#     - name: atuin
+#       owner: atuin
+postgresql_databases: []

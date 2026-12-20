@@ -1,0 +1,164 @@
+---
+# Atuin sync server, as a systemd service backed by local PostgreSQL.
+#
+# Follows upstream's systemd guide (docs.atuin.sh, self-hosting/systemd): a
+# dedicated `atuin` user, config in /etc/atuin, upstream's hardened unit. The
+# binary is the separate atuin-server release archive (the server left the
+# main `atuin` binary in 18.12). Upstream publishes a .sha256 beside each
+# archive, and the pin is from that file.
+
+- name: Assert atuin-server is pinned for this architecture
+  ansible.builtin.assert:
+    that:
+      - atuin_server_version | length > 0
+      - atuin_server_sha256[atuin_server_target] | default('') | length > 0
+    fail_msg: >-
+      atuin-server needs a version and a sha256 for {{ atuin_server_target }}.
+      See "Atuin server" in the README.
+    quiet: true
+
+- name: Create the atuin system user
+  ansible.builtin.user:
+    name: "{{ atuin_server_user }}"
+    comment: Atuin synchronized shell history
+    system: true
+    shell: /usr/sbin/nologin
+    home: /nonexistent
+    create_home: false
+
+# --- binary ------------------------------------------------------------
+
+- name: Ensure the download cache exists
+  ansible.builtin.file:
+    path: "{{ atuin_server_cache_dir }}"
+    state: directory
+    mode: "0755"
+
+# failed_when: false so a missing binary reads as empty. check_mode: false
+# because this only reads.
+- name: Read the installed atuin-server version
+  ansible.builtin.command:
+    cmd: "{{ atuin_server_bin }} --version"
+  register: atuin_server_current
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Download the atuin-server release archive
+  ansible.builtin.get_url:
+    url: "https://github.com/atuinsh/atuin/releases/download/v{{ atuin_server_version }}/{{ atuin_server_asset }}"
+    dest: "{{ atuin_server_cache_dir }}/atuin-server-{{ atuin_server_version }}-{{ atuin_server_target }}.tar.gz"
+    checksum: "sha256:{{ atuin_server_sha256[atuin_server_target] }}"
+    mode: "0644"
+  when:
+    - atuin_server_version not in (atuin_server_current.stdout | default(''))
+    - not ansible_check_mode
+
+# The archive also has LICENSE, README and CHANGELOG under one top-level
+# directory; extract only the binary, without that directory.
+- name: Install the atuin-server binary
+  ansible.builtin.unarchive:
+    src: "{{ atuin_server_cache_dir }}/atuin-server-{{ atuin_server_version }}-{{ atuin_server_target }}.tar.gz"
+    dest: "{{ atuin_server_bin | dirname }}"
+    remote_src: true
+    mode: "0755"
+    extra_opts:
+      - --strip-components=1
+      - atuin-server-{{ atuin_server_target }}/atuin-server
+  when:
+    - atuin_server_version not in (atuin_server_current.stdout | default(''))
+    - not ansible_check_mode
+  notify: Restart atuin-server
+
+- name: Read back the installed atuin-server version
+  ansible.builtin.command:
+    cmd: "{{ atuin_server_bin }} --version"
+  register: atuin_server_reported
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Assert atuin-server matches the pinned version
+  ansible.builtin.assert:
+    that:
+      - ("atuin-server " ~ atuin_server_version) == (atuin_server_reported.stdout | trim)
+    fail_msg: >-
+      Expected {{ atuin_server_version }} but the binary reports
+      "{{ atuin_server_reported.stdout | default('') | trim }}".
+    quiet: true
+  when: not ansible_check_mode
+
+# --- configure and run -------------------------------------------------
+
+# Root-owned and only group-readable: the service reads it, cannot change it.
+- name: Create the config directory
+  ansible.builtin.file:
+    path: "{{ atuin_server_config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ atuin_server_user }}"
+    mode: "0750"
+  when: not ansible_check_mode
+
+- name: Write server.toml
+  ansible.builtin.template:
+    src: server.toml.j2
+    dest: "{{ atuin_server_config_dir }}/server.toml"
+    owner: root
+    group: "{{ atuin_server_user }}"
+    mode: "0640"
+  when: not ansible_check_mode
+  notify: Restart atuin-server
+
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: atuin-server.service.j2
+    dest: /etc/systemd/system/atuin-server.service
+    mode: "0644"
+  notify: Restart atuin-server
+
+- name: Enable and start atuin-server
+  ansible.builtin.systemd_service:
+    name: atuin-server
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode
+
+# --- verify ------------------------------------------------------------
+
+- name: Flush handlers so the check below sees the final config
+  ansible.builtin.meta: flush_handlers
+
+# The root path answers with a small JSON greeting that includes the version.
+- name: Verify the server responds
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ atuin_server_port }}/"
+    return_content: true
+  register: atuin_server_probe
+  retries: 5
+  delay: 2
+  until: atuin_server_probe is succeeded
+  when: not ansible_check_mode
+
+# Only for the report below. failed_when: false because the server does not
+# depend on Tailscale any more; a host that is not logged in just gets no
+# tailnet line.
+- name: Read the Tailscale IPv4 address for the report
+  ansible.builtin.command:
+    cmd: tailscale ip -4
+  register: atuin_server_ts_ip
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Report the sync addresses
+  ansible.builtin.debug:
+    msg: >-
+      atuin-server {{ atuin_server_version }} is listening on
+      {{ atuin_server_listen_address }}:{{ atuin_server_port }}. Clients set
+      sync_address in ~/.config/atuin/config.toml to
+      http://{{ ansible_default_ipv4.address | default('LAN-IP') }}:{{ atuin_server_port }}
+      on the home LAN{% if atuin_server_ts_ip.rc | default(1) == 0 and atuin_server_ts_ip.stdout | trim %},
+      or http://{{ atuin_server_ts_ip.stdout_lines | first | trim }}:{{ atuin_server_port }}
+      over Tailscale{% endif %}.
+  when: not ansible_check_mode

@@ -1,0 +1,17 @@
+---
+# Settings and version pins for the `servers` group (playbooks/server.yml).
+
+# --- atuin_server role -------------------------------------------------
+
+# Upstream publishes a .sha256 beside each release archive; these are from
+# those files. Version current as of 2026-12-20.
+atuin_server_version: 18.29.0
+atuin_server_sha256:
+  x86_64-unknown-linux-gnu: ed0031df2c4b641b9b172c92fdcb46fa03a2abb330024d910b3f9805f4fe0b45
+  aarch64-unknown-linux-gnu: 8fcf0ab9b5c3366210cafc6cdfedb5199beddb5e065527c891ebf27adf0cfa86
+
+# --- postgresql role ---------------------------------------------------
+
+postgresql_databases:
+  - name: atuin
+    owner: atuin

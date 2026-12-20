@@ -1,0 +1,38 @@
+# Managed by Ansible (homelab, atuin_server role).
+# Upstream's systemd/atuin-server.service, with these changes:
+#   - ExecStart is an absolute path.
+#   - Ordered after PostgreSQL, the database on this host. Not after
+#     tailscaled: the server binds 0.0.0.0, so it needs no Tailscale address.
+#   - RestartSec, so a boot-time race with PostgreSQL retries rather than
+#     tripping the start-rate limit.
+#   - No ReadWritePaths=/etc/atuin. Upstream has it only so the first start
+#     can write a default server.toml; Ansible writes that file, root-owned.
+[Unit]
+Description=Start the Atuin server syncing service
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+ExecStart={{ atuin_server_bin }} start
+Restart=on-failure
+RestartSec=5
+User={{ atuin_server_user }}
+Group={{ atuin_server_user }}
+
+Environment=ATUIN_CONFIG_DIR={{ atuin_server_config_dir }}
+
+# Hardening options
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+PrivateTmp=true
+PrivateDevices=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

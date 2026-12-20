@@ -1,0 +1,16 @@
+---
+- name: Provision service VMs
+  hosts: servers
+  gather_facts: true
+  # Every role here configures the system, not a user account, so escalate
+  # for the whole play rather than per task as playbooks/workstation.yml does.
+  become: true
+
+  roles:
+    - role: tailscale
+      tags: [tailscale]
+    - role: postgresql
+      tags: [postgresql, atuin]
+    # After postgresql, whose database it uses.
+    - role: atuin_server
+      tags: [atuin_server, atuin]

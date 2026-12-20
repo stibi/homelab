@@ -1,0 +1,15 @@
+---
+# Name the node registers under, and so its MagicDNS name. Set per host.
+tailscale_hostname: "{{ inventory_hostname }}"
+
+# Extra `tailscale up` flags, e.g. ["--accept-routes"]. Applied only on the
+# first login; later changes need `tailscale set` by hand.
+tailscale_up_args: []
+
+# Pre-authorised key for an unattended first login. Taken from the environment
+# so it never lands in the repo. Left empty, the role stops short of logging in
+# and says how to finish by hand.
+tailscale_authkey: "{{ lookup('ansible.builtin.env', 'TAILSCALE_AUTHKEY') }}"
+
+tailscale_repo_uri: https://pkgs.tailscale.com/stable/debian
+tailscale_repo_suite: "{{ ansible_distribution_release }}"

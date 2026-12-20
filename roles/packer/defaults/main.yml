@@ -1,0 +1,9 @@
+---
+# Overridden in inventory/group_vars/workstations.yml.
+packer_version: ""
+packer_sha256: {}
+
+packer_install_dir: "{{ ansible_user_dir }}/.local/bin"
+packer_cache_dir: "{{ ansible_user_dir }}/.cache/ansible-downloads"
+packer_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
+packer_asset: "packer_{{ packer_version }}_linux_{{ packer_arch }}.zip"

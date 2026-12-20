@@ -49,7 +49,7 @@ simulated task did not actually create. Removing them breaks `make check`.
 
 **Verification tiers for downloads.** Roughly, in descending order of trust:
 vendor PGP signature (awscli, onepassword, groovy) → upstream-published checksum
-(kubectl, gh, glab, flux, k9s, talosctl, omnictl) → checksum computed once by
+(kubectl, gh, glab, flux, k9s, talosctl, omnictl, vault, packer) → checksum computed once by
 hand and pinned from then on, trust-on-first-use (kubie, cue, krr, herdr). The
 comments say which is which. That distinction is deliberate — see the open
 question in `docs/renovate.md` before automating any of it away.

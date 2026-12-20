@@ -452,6 +452,16 @@ vault_sha256:
   amd64: 08e8a13d29d20c5e28ef5e2c187bf3a2e84712a43615de1b3d24701ad9aab972
   arm64: 319b3eb7b0c2ad218453f5d1af5c23cac81a024db3a07ccd2494ecd31f2090c3
 
+# --- packer role ------------------------------------------------------
+
+# HashiCorp publishes this checksum and signs the checksum file (signer
+# C874 011F 0AB4 0511 0D02  1055 3436 5D94 72D7 468F, checked when pinned).
+# Version current as of 2026-12-20.
+packer_version: 1.16.3
+packer_sha256:
+  amd64: 9d625866a239583652e6ea210234abfd6416a27459cd482e5a03a845b9726d6c
+  arm64: 47f27ba2f2b313fc259e549d6bf9512b8f2a10fda9fdf4abd6aff8f267e7a032
+
 # --- herdr role --------------------------------------------------------
 
 # Upstream publishes no checksum file, so these were computed from the v0.9.5

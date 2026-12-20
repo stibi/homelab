@@ -28,3 +28,6 @@ ansible.local.cfg
 *.tfstate.*
 *.tfvars
 crash.log
+
+# Packer
+packer_cache/

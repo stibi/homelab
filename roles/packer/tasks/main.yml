@@ -1,0 +1,78 @@
+---
+# HashiCorp Packer, for building the Proxmox VM templates under packer/.
+#
+# The release archive, like the vault role, rather than HashiCorp's apt repo:
+# one static binary needs no third-party apt source. HashiCorp publishes and
+# signs SHA256SUMS for release artifacts; the pinned checksum is from that
+# upstream file rather than one observed locally.
+#
+# Plugins (the proxmox builder, the ansible provisioner) are not installed
+# here. `packer init` fetches the versions packer/*/debian13.pkr.hcl pins.
+
+- name: Assert Packer is pinned for this architecture
+  ansible.builtin.assert:
+    that:
+      - packer_version | length > 0
+      - packer_sha256[packer_arch] | default('') | length > 0
+    fail_msg: >-
+      Packer needs a version and a sha256 for {{ packer_arch }}.
+      See "Packer" in the README.
+    quiet: true
+
+- name: Ensure the Packer install and cache directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+  loop:
+    - "{{ packer_install_dir }}"
+    - "{{ packer_cache_dir }}"
+
+# failed_when: false lets a missing binary report empty rather than aborting.
+# check_mode: false is safe because this command only reads local state.
+- name: Read the currently installed Packer version
+  ansible.builtin.command:
+    cmd: "{{ packer_install_dir }}/packer version"
+  register: packer_current
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: Download the Packer release archive
+  ansible.builtin.get_url:
+    url: "https://releases.hashicorp.com/packer/{{ packer_version }}/{{ packer_asset }}"
+    dest: "{{ packer_cache_dir }}/{{ packer_asset }}"
+    checksum: "sha256:{{ packer_sha256[packer_arch] }}"
+    mode: "0644"
+  when:
+    - packer_version not in (packer_current.stdout | default(''))
+    - not ansible_check_mode
+
+# The zip also contains LICENSE.txt; extract only the executable into PATH.
+- name: Install the Packer binary
+  ansible.builtin.unarchive:
+    src: "{{ packer_cache_dir }}/{{ packer_asset }}"
+    dest: "{{ packer_install_dir }}"
+    remote_src: true
+    include:
+      - packer
+    mode: "0755"
+  when:
+    - packer_version not in (packer_current.stdout | default(''))
+    - not ansible_check_mode
+
+- name: Read back the installed Packer version
+  ansible.builtin.command:
+    cmd: "{{ packer_install_dir }}/packer version"
+  changed_when: false
+  when: not ansible_check_mode
+  register: packer_reported
+
+- name: Assert Packer matches the pinned version
+  ansible.builtin.assert:
+    that:
+      - packer_version in packer_reported.stdout
+    fail_msg: >-
+      Expected {{ packer_version }} but Packer reports
+      "{{ packer_reported.stdout | default('') | trim }}".
+    quiet: true
+  when: not ansible_check_mode

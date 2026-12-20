@@ -62,11 +62,14 @@ roles/
   vault/                          HashiCorp Vault CLI from its release archive
   vault_agent/                    AppRole auto-auth and a loopback Vault API proxy
   awscli/                         AWS CLI v2, PGP-signature verified
+  packer/                         HashiCorp Packer CLI from its release archive
   groovy/                         Apache Groovy, PGP-signature verified
   node_exporter/                  Prometheus node_exporter, bound to Tailscale
   swap/                           zram swap first, the LVM swap volume behind it
   alloy/                          Grafana Alloy, ships node_exporter to Grafana Cloud
 terraform/
+packer/
+  debian13/                       Debian 13 VM template for the Proxmox host
   grafana-cloud/                  write-only access policy + per-host Alloy tokens
 Makefile                          check / apply wrappers
 ```
@@ -357,6 +360,62 @@ curl -sL "https://releases.hashicorp.com/vault/$V/vault_${V}_SHA256SUMS" \
 ```
 
 ## Vault Agent
+## Packer and the Debian 13 template
+
+The `packer` role installs the Packer CLI the same way as Vault: a pinned
+release archive checked against HashiCorp's signed SHA256SUMS. Plugins are not
+part of the role; `packer init` fetches the proxmox plugin the template pins.
+
+To upgrade, update `packer_version` plus both entries in `packer_sha256`:
+
+```sh
+V=$(curl -sL https://checkpoint-api.hashicorp.com/v1/check/packer | jq -r .current_version)
+echo "$V"
+curl -sL "https://releases.hashicorp.com/packer/$V/packer_${V}_SHA256SUMS" \
+  | grep -E "packer_${V}_linux_(amd64|arm64)\\.zip$"
+```
+
+`packer/debian13/` builds a Debian 13 cloud-init template on `sklepjet`. It is
+adapted from the work iac repo's `packer/onprem/debian13`; the header of
+`debian13.pkr.hcl` lists what differs and why. In short:
+
+- The build VM takes a DHCP lease and Packer finds it through the guest agent.
+- The preseed is served by Packer itself from zase-prace (port 8800-8809 on
+  `eth0`), so Packer must run on a machine on the home LAN, not via Tailscale.
+- One ext4 root partition and no swap, so a clone's root grows on its own when
+  its disk is enlarged in Proxmox.
+- `scripts/template-cleanup.sh` hands networking to cloud-init, resets the
+  machine-id and locks the build-only `packer` account.
+
+Proxmox side, already in place: user `packer@pve` with the `Packer` role on
+`/`, and API token `packer@pve!packer` (privilege separation off, so it has the
+role's rights). Its secret is shown only once, at creation. If it is lost,
+make a new one on the node and use that:
+
+```sh
+pveum user token add packer@pve packer2 --privsep 0
+```
+
+Build:
+
+```sh
+cd packer/debian13
+export PROXMOX_TOKEN=...      # secret of packer@pve!packer
+make validate                 # no API access needed
+make build                    # creates template 9001 on the node
+```
+
+`make build` finishes by setting `ipconfig0=ip=dhcp` on the template
+(`make set-dhcp` on its own does just that). Clones need it: networking is left
+to cloud-init, and with no IP config Proxmox gives a clone no interface at all.
+Set a user and SSH key on each clone's Cloud-Init tab too; the template has no
+login of its own, since root and `packer` are both locked.
+
+`make build` does not pass `-force`, so it fails if VM 9001 exists. To
+rebuild, delete the old template in Proxmox first. VM 9000, `pckr-deb13` from
+July 2026, predates this directory; it was built with the work preseed (LVM,
+an unlocked `packer`/`packer` sudo account) and can go once 9001 works.
+
 
 The `vault_agent` role runs AppRole auto-auth and a Vault API proxy on
 `127.0.0.1:8200`. It installs `/usr/bin/vault` from HashiCorp's signed apt

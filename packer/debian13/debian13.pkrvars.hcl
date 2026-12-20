@@ -1,0 +1,10 @@
+bios_type = "seabios"
+cpu_type  = "x86-64-v2-AES"
+disk_size = "12G"
+iso_file  = "local:iso/debian-13.6.0-amd64-netinst.iso"
+nb_core   = 1
+nb_cpu    = 1
+nb_ram    = 2048
+tags      = "template;debian13"
+vm_info   = "Debian 13 Packer Template"
+vm_name   = "pckr-deb13"

@@ -41,6 +41,8 @@
     - role: awscli
       tags: [awscli, aws]
     # After base, which installs the JDK it runs on.
+    - role: packer
+      tags: [packer]
     - role: groovy
       tags: [groovy]
     # Tagged `alloy` as well: it resolves node_exporter_bind, the address the

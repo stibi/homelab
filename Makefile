@@ -129,7 +129,13 @@ cli-latest: ## Print current CLI-tool versions and checksums, for pinning
 	     | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p'); \
 	echo "delta $$V (GitHub release-asset digests):"; \
 	curl -sL https://api.github.com/repos/dandavison/delta/releases/tags/$$V \
-	  | jq -r '.assets[] | select(.name | test("(aarch64|x86_64)-unknown-linux-gnu\\.tar\\.gz$$")) | "  \(.name) \(.digest)"'
+	  | jq -r '.assets[] | select(.name | test("(aarch64|x86_64)-unknown-linux-gnu\\.tar\\.gz$$")) | "  \(.name) \(.digest)"'; \
+	V=$$(curl -sL https://api.github.com/repos/starship/starship/releases/latest \
+	     | sed -n 's/.*"tag_name": "v\{0,1\}\([^"]*\)".*/\1/p'); \
+	echo "starship $$V"; \
+	for t in x86_64 aarch64; do \
+	  echo "  $$t: $$(curl -sL https://github.com/starship/starship/releases/download/v$$V/starship-$$t-unknown-linux-musl.tar.gz.sha256)"; \
+	done
 
 talos-latest: ## Print current talosctl/omnictl versions and checksums, for pinning
 	@for r in siderolabs/talos:talosctl siderolabs/omni:omnictl; do \

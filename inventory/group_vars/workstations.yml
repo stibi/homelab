@@ -67,7 +67,9 @@ shell_packages:
   - zsh
   - zsh-autosuggestions
   - zsh-syntax-highlighting
-  - starship
+  # starship: not here. Debian's lags behind; it comes from the cli_tools
+  # list instead. Uninstall the old package by hand once with apt
+  # (~/.local/bin wins on PATH meanwhile).
   - stow
   # search & navigation
   - fzf
@@ -104,6 +106,8 @@ shell_stow_packages:
   - sofka
   - atuin
   - worktrunk
+  # Shared with the macOS laptop; it used to live in zsh-linux-zase-prace-vm.
+  - starship
 
 # Paths the stow package owns. A pre-existing *regular file* at any of these
 # would make stow abort, so the role moves it aside first.
@@ -328,6 +332,20 @@ cli_tools:
     sha256:
       amd64: a2d476b8091d655b8d4b5097935a01849938d16864548ac2cfd4191ebe240752
       arm64: 116f1fc17f8eb68a41c2fb80222b6a5ff6c864403b224b7da71eb98264df6db8
+
+  # starship, the prompt. Replaces Debian's (1.22.1). Upstream publishes a
+  # .sha256 beside each archive; these are from those files. musl builds,
+  # because aarch64 has no gnu one; the binary sits at the archive root.
+  - name: starship
+    version: 1.28.1
+    url: >-
+      https://github.com/starship/starship/releases/download/v1.28.1/starship-{{
+      'aarch64' if cli_tools_arch == 'arm64' else 'x86_64' }}-unknown-linux-musl.tar.gz
+    archive_path: starship
+    version_args: --version
+    sha256:
+      amd64: e37c84a07c3ed34da273934c2474380ddac1f1c67a6593051e8a938b04e3e168
+      arm64: d75976c3c9dc52da148657e7615ac04f7aa93ae0c87e5c67cd938e252812bdb4
 
   - name: flux
     version: 2.9.4

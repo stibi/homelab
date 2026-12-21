@@ -117,7 +117,12 @@ cli-latest: ## Print current CLI-tool versions and checksums, for pinning
 	for t in x86_64 aarch64; do \
 	  curl -sL https://github.com/astral-sh/uv/releases/download/$$V/uv-$$t-unknown-linux-gnu.tar.gz.sha256 \
 	    | sed 's/^/  /'; \
-	done
+	done; \
+	V=$$(curl -sL https://api.github.com/repos/dandavison/delta/releases/latest \
+	     | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p'); \
+	echo "delta $$V (GitHub release-asset digests):"; \
+	curl -sL https://api.github.com/repos/dandavison/delta/releases/tags/$$V \
+	  | jq -r '.assets[] | select(.name | test("(aarch64|x86_64)-unknown-linux-gnu\\.tar\\.gz$$")) | "  \(.name) \(.digest)"'
 
 talos-latest: ## Print current talosctl/omnictl versions and checksums, for pinning
 	@for r in siderolabs/talos:talosctl siderolabs/omni:omnictl; do \

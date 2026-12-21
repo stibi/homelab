@@ -206,7 +206,7 @@ make cli-latest
 ```
 
 That prints upgrade data for `gh`, `glab`, `cue`, `age`, `flux`, `helm`,
-`kustomize`, `kubecolor`, `sofka` and `uv`. Paste it
+`kustomize`, `kubecolor`, `sofka`, `uv` and `delta`. Paste it
 in, along with the version inside `url` and `archive_path` where applicable.
 
 Things that bite when bumping these:
@@ -222,8 +222,11 @@ Things that bite when bumping these:
   tarball name carries a `v` prefix.
 - **`cue` has no `--version` flag**; it is `cue version`. That is why
   `version_args` is per-tool.
+- **`delta` publishes no checksums file either**, nor a `v` in its tags. Its
+  pins are GitHub's release-asset digests, as for `sofka`. The version is in
+  `url` and `archive_path` too, so bump all three.
 - `gh`, `glab`, `flux`, `age`, `helm`, `kustomize`, `k9s`, `kubecolor`,
-  `sofka` and `uv` are pinned for amd64 and arm64; `cue` is amd64 only.
+  `sofka`, `uv` and `delta` are pinned for amd64 and arm64; `cue` is amd64 only.
 
 Helm follows the current stable Helm 4 line. Check its
 [version-skew table](https://helm.sh/docs/topics/version_skew/) before bumping:

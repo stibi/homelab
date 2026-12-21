@@ -77,7 +77,9 @@ shell_packages:
   # file / diff viewing
   - eza
   - bat
-  - git-delta
+  # git-delta: not here. Debian's lags far behind; delta comes from the
+  # cli_tools list instead. Remove the old package by hand once:
+  # `sudo apt remove git-delta` (~/.local/bin wins on PATH meanwhile).
   - tig
   # per-directory environments
   - direnv
@@ -101,6 +103,7 @@ shell_stow_packages:
   - nvim
   - sofka
   - atuin
+  - worktrunk
 
 # Paths the stow package owns. A pre-existing *regular file* at any of these
 # would make stow abort, so the role moves it aside first.
@@ -121,6 +124,7 @@ shell_stow_targets:
   - "{{ ansible_user_dir }}/.config/tig/catppuccin-mocha.tigrc"
   - "{{ ansible_user_dir }}/.config/sofka/config.toml"
   - "{{ ansible_user_dir }}/.config/atuin/config.toml"
+  - "{{ ansible_user_dir }}/.config/worktrunk/config.toml"
 
 # ~/.gitconfig is portable and stowed from the dotfiles repo. Keep this
 # host-specific helper separate so `glab auth login` integration survives
@@ -306,6 +310,24 @@ cli_tools:
     sha256:
       amd64: cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10
       arm64: 6b8dc4333c53a5a57c9e5834e3a48f92605d7154014cd07269ff3327db5d37f4
+
+  # delta, the git diff renderer: interactive.diffFilter in ~/.gitconfig and
+  # the `wt switch` picker preview. Replaces Debian's git-delta (0.18.2).
+  # Upstream publishes no checksum file; these are GitHub's release-asset
+  # digests (`digest` in the releases API), matched against both archives as
+  # downloaded on 2026-12-21. Tags carry no "v", and assets use target
+  # triples, not Debian architecture names.
+  - name: delta
+    version: 0.25.0
+    url: >-
+      https://github.com/dandavison/delta/releases/download/0.25.0/delta-0.25.0-{{
+      'aarch64' if cli_tools_arch == 'arm64' else 'x86_64' }}-unknown-linux-gnu.tar.gz
+    archive_path: >-
+      delta-0.25.0-{{ 'aarch64' if cli_tools_arch == 'arm64' else 'x86_64' }}-unknown-linux-gnu/delta
+    version_args: --version
+    sha256:
+      amd64: a2d476b8091d655b8d4b5097935a01849938d16864548ac2cfd4191ebe240752
+      arm64: 116f1fc17f8eb68a41c2fb80222b6a5ff6c864403b224b7da71eb98264df6db8
 
   - name: flux
     version: 2.9.4

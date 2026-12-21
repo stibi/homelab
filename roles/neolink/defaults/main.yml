@@ -1,0 +1,37 @@
+---
+# Overridden in inventory/group_vars/servers.yml.
+neolink_version: ""
+neolink_sha256: ""
+
+# Cameras, set per host (inventory/host_vars/<host>/vars.yml). Each entry:
+#   name:     RTSP mount point, rtsp://<host>:8554/<name>/main
+#   uid:      the camera's UID (Reolink app → device info), found by local
+#             discovery on the LAN, so the camera's IP may change freely
+#   username: camera login
+#   password: camera login, from the host's Ansible Vault file
+neolink_cameras: []
+
+# All interfaces: the consumer (unifi-cam-proxy, VLC) may be another machine.
+# With no [[users]] in the config the RTSP server takes connections without a
+# login, so anyone on the LAN or the tailnet can watch.
+neolink_bind: 0.0.0.0
+neolink_port: 8554
+
+# Upstream builds per Debian release. The bookworm build runs on trixie: its
+# libraries (gstreamer 1.x, libssl3) are ABI-compatible there.
+neolink_asset: neolink_linux_x86_64_bookworm
+neolink_install_dir: /opt/neolink
+neolink_bin: /usr/local/bin/neolink
+neolink_cache_dir: /var/cache/ansible-downloads
+neolink_config_dir: /etc/neolink
+neolink_user: neolink
+
+# Runtime libraries the binary links (ldd) plus the GStreamer elements its
+# pipeline builds at runtime: h264parse (bad), rtph264pay and rtpL16pay
+# (good), audioconvert and appsrc (base). unzip is for the release archive.
+neolink_packages:
+  - libgstrtspserver-1.0-0
+  - gstreamer1.0-plugins-base
+  - gstreamer1.0-plugins-good
+  - gstreamer1.0-plugins-bad
+  - unzip

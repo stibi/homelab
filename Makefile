@@ -7,6 +7,13 @@ ifneq ($(TAGS),)
 ANSIBLE_ARGS += --tags $(TAGS)
 endif
 
+# Ansible Vault password, for the host_vars/*/vault.yml files (gitignored, like
+# this file). Only passed when present, so plays that need no secrets still
+# run on a checkout without it.
+ifneq ($(wildcard .vault_pass),)
+ANSIBLE_ARGS += --vault-password-file .vault_pass
+endif
+
 .DEFAULT_GOAL := help
 
 .PHONY: help deps lint check apply shell krew-latest agent-browser-latest

@@ -14,3 +14,5 @@
     # After postgresql, whose database it uses.
     - role: atuin_server
       tags: [atuin_server, atuin]
+    - role: neolink
+      tags: [neolink]

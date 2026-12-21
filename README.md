@@ -817,7 +817,7 @@ sudo lvextend -r -L +<N>G debian-vg/home   # optional; -r grows the filesystem
 All of that works online, without a reboot. `growpart` is in
 `cloud-guest-utils`.
 
-## moje: Tailscale, PostgreSQL and the Atuin server
+## moje: Tailscale, PostgreSQL, the Atuin server and Neolink
 
 `moje` (VM 105, `ssh doma-moje`) is a clone of the `packer/debian13` template,
 in the `servers` group and provisioned by `playbooks/server.yml`. Its pins live
@@ -886,6 +886,51 @@ is the `atuin` stow package in the dotfiles repo; the zsh hook is in
 moje's LAN address. Keep `atuin_version` in step with `atuin_server_version`.
 Upgrade with the server recipe above, using the `atuin-$t-unknown-linux-gnu`
 asset names.
+
+### Neolink
+
+The plain Reolink E1 has no RTSP or ONVIF; it only speaks Reolink's own
+protocol. Neolink (QuantumEntangledAndy/neolink) logs into the camera with
+that protocol and serves it as RTSP, which unifi-cam-proxy or a player can
+consume:
+
+```
+rtsp://moje.localdomain:8554/<camera>/main   # full resolution
+rtsp://moje.localdomain:8554/<camera>/sub    # low resolution
+```
+
+The `neolink` role installs the upstream bookworm build (it runs on trixie)
+into `/opt/neolink/<version>`, its GStreamer libraries from apt, and runs it
+as user `neolink` under a hardened unit. Cameras are listed in
+`inventory/host_vars/moje/vars.yml` by UID, which neolink finds by local
+discovery, so a camera's IP may change. There is no RTSP login: anyone on the
+LAN or the tailnet can watch.
+
+**Camera passwords** live in `inventory/host_vars/moje/vault.yml`, encrypted
+with Ansible Vault. The vault password is `.vault_pass` in the repo root;
+`make` passes it when the file exists. Both are gitignored, so keep a copy of
+`.vault_pass` in 1Password: without it the vault file is unreadable. To add a
+camera, add it to `neolink_cameras` and its password with:
+
+```sh
+ansible-vault edit --vault-password-file .vault_pass inventory/host_vars/moje/vault.yml
+```
+
+**Upgrading.** Upstream publishes no checksums, so the pin is
+trust-on-first-use. The newest build is still the `v0.6.3.rc.2` pre-release
+(2024-08-03); check for a newer one and hash it:
+
+```sh
+curl -sL "https://api.github.com/repos/QuantumEntangledAndy/neolink/releases?per_page=3" | jq -r '.[].tag_name'
+V=0.6.3.rc.2
+curl -sL "https://github.com/QuantumEntangledAndy/neolink/releases/download/v$V/neolink_linux_x86_64_bookworm.zip" | sha256sum
+```
+
+**Is video flowing?** The role only checks that the port is open; the camera
+login happens after. `journalctl -u neolink` should show `Connected and
+logged in` and `Available at /<camera>/main`. To watch, play the URL with
+`ffplay -rtsp_transport tcp`. The first request after an idle spell can take
+up to a minute or answer 503 while neolink wakes the camera; retry.
 
 ## Adding another host
 

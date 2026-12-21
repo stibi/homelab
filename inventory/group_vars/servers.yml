@@ -15,3 +15,11 @@ atuin_server_sha256:
 postgresql_databases:
   - name: atuin
     owner: atuin
+
+# --- neolink role ------------------------------------------------------
+
+# Upstream publishes no checksums: trust-on-first-use, computed by hand on
+# 2026-12-21 and matching an independent download on moje. This pre-release
+# (2024-08-03) is upstream's newest build.
+neolink_version: 0.6.3.rc.2
+neolink_sha256: 6f60f11afd96d8df2d83a71b9a6f704b1259c3b4a29a5932ec20ff7cd3f7a4c9

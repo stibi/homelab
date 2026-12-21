@@ -1,0 +1,158 @@
+---
+# Neolink: an RTSP server for Reolink cameras that have no RTSP of their own
+# (the plain E1). It speaks Reolink's "Baichuan" protocol to the camera and
+# serves rtsp://<host>:8554/<camera>/{main,sub}. unifi-cam-proxy or Protect
+# consume that.
+#
+# Upstream is QuantumEntangledAndy/neolink. The newest build is the
+# v0.6.3.rc.2 pre-release of 2024-08-03; nothing has been released since. It
+# publishes no checksums, so the pin is trust-on-first-use: computed once by
+# hand (see "Neolink" in the README) and enforced from then on.
+
+- name: Assert neolink is pinned and has cameras
+  ansible.builtin.assert:
+    that:
+      - neolink_version | length > 0
+      - neolink_sha256 | length > 0
+      - neolink_cameras | length > 0
+      - neolink_cameras | rejectattr('password', 'defined') | list | length == 0
+    fail_msg: >-
+      neolink needs neolink_version and neolink_sha256 (group_vars), and
+      neolink_cameras with a password for each (host_vars plus the host's
+      vault.yml). See "Neolink" in the README.
+    quiet: true
+
+- name: Install neolink's runtime libraries and GStreamer plugins
+  ansible.builtin.apt:
+    name: "{{ neolink_packages }}"
+    state: present
+
+- name: Create the neolink system user
+  ansible.builtin.user:
+    name: "{{ neolink_user }}"
+    comment: Neolink RTSP bridge
+    system: true
+    shell: /usr/sbin/nologin
+    home: /nonexistent
+    create_home: false
+
+# --- binary ------------------------------------------------------------
+
+# One directory per release, so an upgrade is a new directory and a new link,
+# and its existence is what makes these tasks idempotent.
+- name: Ensure the download cache exists
+  ansible.builtin.file:
+    path: "{{ neolink_cache_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Download the neolink release archive
+  ansible.builtin.get_url:
+    url: "https://github.com/QuantumEntangledAndy/neolink/releases/download/v{{ neolink_version }}/{{ neolink_asset }}.zip"
+    dest: "{{ neolink_cache_dir }}/neolink-{{ neolink_version }}-{{ neolink_asset }}.zip"
+    checksum: "sha256:{{ neolink_sha256 }}"
+    mode: "0644"
+
+- name: Create the release directory
+  ansible.builtin.file:
+    path: "{{ neolink_install_dir }}/{{ neolink_version }}"
+    state: directory
+    mode: "0755"
+
+# The zip holds neolink and neolink.d (a sample init script) under one
+# top-level directory. Only the binary is needed.
+- name: Extract the neolink binary
+  ansible.builtin.command:
+    cmd: >-
+      unzip -j -o {{ neolink_cache_dir }}/neolink-{{ neolink_version }}-{{ neolink_asset }}.zip
+      {{ neolink_asset }}/neolink -d {{ neolink_install_dir }}/{{ neolink_version }}
+    creates: "{{ neolink_install_dir }}/{{ neolink_version }}/neolink"
+  when: not ansible_check_mode
+
+- name: Link the binary onto PATH
+  ansible.builtin.file:
+    src: "{{ neolink_install_dir }}/{{ neolink_version }}/neolink"
+    dest: "{{ neolink_bin }}"
+    state: link
+    force: true
+  when: not ansible_check_mode
+  notify: Restart neolink
+
+# The tag is 0.6.3.rc.2, the binary says 0.6.3-rc.2.
+- name: Read back the installed neolink version
+  ansible.builtin.command:
+    cmd: "{{ neolink_bin }} --version"
+  register: neolink_reported
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Assert neolink matches the pinned version
+  ansible.builtin.assert:
+    that:
+      - ("neolink " ~ (neolink_version | replace('.rc.', '-rc.'))) in neolink_reported.stdout_lines
+    fail_msg: >-
+      Expected {{ neolink_version }} but the binary reports
+      "{{ neolink_reported.stdout | default('') | trim }}".
+    quiet: true
+  when: not ansible_check_mode
+
+# --- configure and run -------------------------------------------------
+
+# Root-owned and only group-readable: it holds the camera passwords.
+- name: Create the config directory
+  ansible.builtin.file:
+    path: "{{ neolink_config_dir }}"
+    state: directory
+    owner: root
+    group: "{{ neolink_user }}"
+    mode: "0750"
+  when: not ansible_check_mode
+
+# diff: false keeps the camera passwords out of `make check` output.
+- name: Write neolink.toml
+  ansible.builtin.template:
+    src: neolink.toml.j2
+    dest: "{{ neolink_config_dir }}/neolink.toml"
+    owner: root
+    group: "{{ neolink_user }}"
+    mode: "0640"
+  diff: false
+  when: not ansible_check_mode
+  notify: Restart neolink
+
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: neolink.service.j2
+    dest: /etc/systemd/system/neolink.service
+    mode: "0644"
+  notify: Restart neolink
+
+- name: Enable and start neolink
+  ansible.builtin.systemd_service:
+    name: neolink
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode
+
+# --- verify ------------------------------------------------------------
+
+- name: Flush handlers so the check below sees the final config
+  ansible.builtin.meta: flush_handlers
+
+# The port opens before the camera is logged in, so this proves the service
+# runs, not that video flows. The README has a playback check.
+- name: Wait for the RTSP port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ neolink_port }}"
+    timeout: 30
+  when: not ansible_check_mode
+
+- name: Report the stream addresses
+  ansible.builtin.debug:
+    msg: >-
+      neolink {{ neolink_version }} serves
+      {% for cam in neolink_cameras %}rtsp://{{ ansible_default_ipv4.address | default('LAN-IP') }}:{{ neolink_port }}/{{ cam.name }}/main{{ ', ' if not loop.last else '' }}{% endfor %}
+      (and /sub for the low-resolution stream).
+  when: not ansible_check_mode

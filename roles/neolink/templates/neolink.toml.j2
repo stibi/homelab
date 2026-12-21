@@ -1,0 +1,17 @@
+# Managed by Ansible (homelab, neolink role). Edits here are overwritten.
+# All keys: upstream's sample_config.toml.
+# Strings go through to_json: a JSON string is a valid TOML basic string, so
+# quotes or backslashes in a password cannot break the file.
+
+bind = {{ neolink_bind | to_json }}
+bind_port = {{ neolink_port }}
+{% for cam in neolink_cameras %}
+
+[[cameras]]
+name = {{ cam.name | to_json }}
+uid = {{ cam.uid | to_json }}
+username = {{ cam.username | to_json }}
+password = {{ cam.password | to_json }}
+# Reolink's phone-push registration fails from here and only adds log noise.
+push_notifications = false
+{% endfor %}

@@ -1,3 +1,12 @@
 ---
 # Tailnet node name, matching zase-prace's doma-zase-prace.
 tailscale_hostname: doma-moje
+
+# Reolink cameras that neolink serves over RTSP. Passwords live in the
+# Ansible Vault file beside this one (vault.yml, gitignored); see "Neolink"
+# in the README.
+neolink_cameras:
+  - name: hala
+    uid: 95270007LMV41DBV  # Reolink E1, plain (no native RTSP)
+    username: admin
+    password: "{{ vault_neolink_camera_passwords.hala }}"

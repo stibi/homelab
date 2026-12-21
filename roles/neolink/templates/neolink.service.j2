@@ -1,0 +1,33 @@
+# Managed by Ansible (homelab, neolink role).
+[Unit]
+Description=Neolink RTSP bridge for Reolink cameras
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart={{ neolink_bin }} rtsp --config={{ neolink_config_dir }}/neolink.toml
+# Always, not on-failure: the camera dropping off Wi-Fi can end the process
+# cleanly, and it should come back by itself.
+Restart=always
+RestartSec=5
+User={{ neolink_user }}
+Group={{ neolink_user }}
+
+# Hardening, as for atuin-server. Not MemoryDenyWriteExecute: GStreamer's ORC
+# compiles SIMD code at runtime. AF_NETLINK stays allowed because GLib watches
+# network interfaces through it; camera discovery is plain UDP broadcast.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+PrivateTmp=true
+PrivateDevices=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

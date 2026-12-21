@@ -1,0 +1,23 @@
+From 7e23f5913bed003a1612635a80f9e06871416039 Mon Sep 17 00:00:00 2001
+From: Lumir Kunath <216959850+LumirKunath@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 09:58:53 +0100
+Subject: [PATCH] Keep prepared RTSP media paused before PLAY
+
+---
+ src/rtsp/gst/factory.rs | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/rtsp/gst/factory.rs b/src/rtsp/gst/factory.rs
+index c7a88c46..10d102e4 100644
+--- a/src/rtsp/gst/factory.rs
++++ b/src/rtsp/gst/factory.rs
+@@ -39,7 +39,8 @@ impl NeoMediaFactory {
+         factory.set_eos_shutdown(false);
+         factory.set_stop_on_disconnect(false);
+         // factory.set_publish_clock_mode(gstreamer_rtsp_server::RTSPPublishClockMode::Clock);
+-        factory.set_suspend_mode(gstreamer_rtsp_server::RTSPSuspendMode::Reset);
++        // Keep the prepared appsrc pipeline when the RTSP client moves from DESCRIBE to PLAY.
++        factory.set_suspend_mode(gstreamer_rtsp_server::RTSPSuspendMode::Pause);
+         factory.set_launch("videotestsrc pattern=\"snow\" ! video/x-raw,width=896,height=512,framerate=25/1 ! textoverlay name=\"inittextoverlay\" text=\"Stream not Ready\" valignment=top halignment=left font-desc=\"Sans, 32\" ! jpegenc ! rtpjpegpay name=pay0");
+         factory.set_transport_mode(RTSPTransportMode::PLAY);
+         factory

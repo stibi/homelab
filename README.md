@@ -899,9 +899,10 @@ rtsp://moje.localdomain:8554/<camera>/main   # full resolution
 rtsp://moje.localdomain:8554/<camera>/sub    # low resolution
 ```
 
-The `neolink` role installs the upstream bookworm build (it runs on trixie)
-into `/opt/neolink/<version>`, its GStreamer libraries from apt, and runs it
-as user `neolink` under a hardened unit. Cameras are listed in
+The `neolink` role installs a neolink binary into `/opt/neolink/<name>`, its
+GStreamer libraries from apt, and runs it as user `neolink` under a hardened
+unit. The binary is a local, patched build (below); `neolink_source: release`
+switches back to upstream's bookworm zip, which runs on trixie too. Cameras are listed in
 `inventory/host_vars/moje/vars.yml` by UID, which neolink finds by local
 discovery, so a camera's IP may change. There is no RTSP login: anyone on the
 LAN or the tailnet can watch.
@@ -916,12 +917,50 @@ camera, add it to `neolink_cameras` and its password with:
 ansible-vault edit --vault-password-file .vault_pass inventory/host_vars/moje/vault.yml
 ```
 
-**Upgrading.** Upstream publishes no checksums, so the pin is
-trust-on-first-use. The newest build is still the `v0.6.3.rc.2` pre-release
-(2024-08-03); check for a newer one and hash it:
+**Why a patched build.** Upstream's `v0.6.3.rc.2` answers every new RTSP
+client's first DESCRIBE or SETUP with `503 Service Unavailable` after 20–30 s;
+the client's next request works. ffplay, VLC and Protect do not retry, so the
+stream looks stuck. The cause is the media suspend mode: `Reset` tears the
+prepared pipeline down between DESCRIBE and PLAY, and the second preroll
+times out. Upstream PR #438 changes it to `Pause` (one line), but is unmerged
+and in no release. Not the splash screen (`use_splash = false` changes
+nothing) and not fixable with a keep-alive client (each client gets its own
+pipeline).
+
+**Building it.** `builds/neolink/` holds a Dockerfile and `patches/`, the PR
+saved verbatim. It clones the tag (checked against its commit), applies the
+patches, and builds with upstream's `Cargo.lock` on trixie, with Rust 1.80.1
+(stable when the tag was built). Base image, toolchain and rustup installer
+are pinned; the trixie `-dev` packages are not. A `--no-cache` rebuild on
+2026-12-21 gave the same bytes; once those packages get updates, a rebuild is
+the same program but may not be the same binary.
+
+```sh
+make neolink-build     # → builds/neolink/out/neolink-<name> and a .buildinfo
+```
+
+It prints the binary's sha256. Put that in `neolink_build_sha256`
+(`inventory/group_vars/servers.yml`); the role refuses a binary that does not
+match, and copies it from this checkout to the host. The output is
+gitignored: on a fresh checkout, build before `make apply`. Startup logs
+`Neolink 0.6.3.rc.2+pr438 release`, so the running build is easy to tell.
+
+**Upgrading.** Check for a newer upstream tag, and whether it contains the
+fix (then drop the patch and go back to `neolink_source: release`):
 
 ```sh
 curl -sL "https://api.github.com/repos/QuantumEntangledAndy/neolink/releases?per_page=3" | jq -r '.[].tag_name'
+curl -sL https://api.github.com/repos/QuantumEntangledAndy/neolink/pulls/438 | jq -r '.state, .merged'
+```
+
+For a new tag with the patch still needed: set `NEOLINK_TAG` and
+`NEOLINK_COMMIT` (`git ls-remote --tags <repo> <tag>`) and `BUILD_NAME` in the
+Dockerfile, rebuild, and set `neolink_version`, `neolink_build_name` and
+`neolink_build_sha256` to match. A patch that no longer applies fails the
+build at `git apply`. For the release zip, there are no upstream checksums;
+pin trust-on-first-use:
+
+```sh
 V=0.6.3.rc.2
 curl -sL "https://github.com/QuantumEntangledAndy/neolink/releases/download/v$V/neolink_linux_x86_64_bookworm.zip" | sha256sum
 ```
@@ -929,8 +968,7 @@ curl -sL "https://github.com/QuantumEntangledAndy/neolink/releases/download/v$V/
 **Is video flowing?** The role only checks that the port is open; the camera
 login happens after. `journalctl -u neolink` should show `Connected and
 logged in` and `Available at /<camera>/main`. To watch, play the URL with
-`ffplay -rtsp_transport tcp`. The first request after an idle spell can take
-up to a minute or answer 503 while neolink wakes the camera; retry.
+`ffplay -rtsp_transport tcp`.
 
 ## Adding another host
 

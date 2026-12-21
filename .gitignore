@@ -31,3 +31,6 @@ crash.log
 
 # Packer
 packer_cache/
+
+# Build outputs (builds/*/out): binaries, made by `make <tool>-build`
+builds/*/out/

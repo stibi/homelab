@@ -4,22 +4,25 @@
 # serves rtsp://<host>:8554/<camera>/{main,sub}. unifi-cam-proxy or Protect
 # consume that.
 #
-# Upstream is QuantumEntangledAndy/neolink. The newest build is the
-# v0.6.3.rc.2 pre-release of 2024-08-03; nothing has been released since. It
-# publishes no checksums, so the pin is trust-on-first-use: computed once by
-# hand (see "Neolink" in the README) and enforced from then on.
+# Upstream is QuantumEntangledAndy/neolink. Its newest build is the
+# v0.6.3.rc.2 pre-release of 2024-08-03, with no checksums published, so
+# neolink_source=release pins the zip trust-on-first-use. neolink_source=build
+# installs instead a binary built here from that tag plus local patches
+# (builds/neolink, see "Neolink" in the README).
 
 - name: Assert neolink is pinned and has cameras
   ansible.builtin.assert:
     that:
       - neolink_version | length > 0
-      - neolink_sha256 | length > 0
+      - neolink_source in ['release', 'build']
+      - neolink_release_sha256 | length > 0 if neolink_source == 'release' else true
+      - (neolink_build_name | length > 0 and neolink_build_sha256 | length > 0) if neolink_source == 'build' else true
       - neolink_cameras | length > 0
       - neolink_cameras | rejectattr('password', 'defined') | list | length == 0
     fail_msg: >-
-      neolink needs neolink_version and neolink_sha256 (group_vars), and
-      neolink_cameras with a password for each (host_vars plus the host's
-      vault.yml). See "Neolink" in the README.
+      neolink needs neolink_version, neolink_source and the checksum for that
+      source (group_vars), and neolink_cameras with a password for each
+      (host_vars plus the host's vault.yml). See "Neolink" in the README.
     quiet: true
 
 - name: Install neolink's runtime libraries and GStreamer plugins
@@ -38,26 +41,28 @@
 
 # --- binary ------------------------------------------------------------
 
-# One directory per release, so an upgrade is a new directory and a new link,
-# and its existence is what makes these tasks idempotent.
+- name: Create the release directory
+  ansible.builtin.file:
+    path: "{{ neolink_install_dir }}/{{ neolink_release_name }}"
+    state: directory
+    mode: "0755"
+
+# --- from the upstream release zip ---
+
 - name: Ensure the download cache exists
   ansible.builtin.file:
     path: "{{ neolink_cache_dir }}"
     state: directory
     mode: "0755"
+  when: neolink_source == 'release'
 
 - name: Download the neolink release archive
   ansible.builtin.get_url:
     url: "https://github.com/QuantumEntangledAndy/neolink/releases/download/v{{ neolink_version }}/{{ neolink_asset }}.zip"
     dest: "{{ neolink_cache_dir }}/neolink-{{ neolink_version }}-{{ neolink_asset }}.zip"
-    checksum: "sha256:{{ neolink_sha256 }}"
+    checksum: "sha256:{{ neolink_release_sha256 }}"
     mode: "0644"
-
-- name: Create the release directory
-  ansible.builtin.file:
-    path: "{{ neolink_install_dir }}/{{ neolink_version }}"
-    state: directory
-    mode: "0755"
+  when: neolink_source == 'release'
 
 # The zip holds neolink and neolink.d (a sample init script) under one
 # top-level directory. Only the binary is needed.
@@ -65,20 +70,59 @@
   ansible.builtin.command:
     cmd: >-
       unzip -j -o {{ neolink_cache_dir }}/neolink-{{ neolink_version }}-{{ neolink_asset }}.zip
-      {{ neolink_asset }}/neolink -d {{ neolink_install_dir }}/{{ neolink_version }}
-    creates: "{{ neolink_install_dir }}/{{ neolink_version }}/neolink"
-  when: not ansible_check_mode
+      {{ neolink_asset }}/neolink -d {{ neolink_install_dir }}/{{ neolink_release_name }}
+    creates: "{{ neolink_install_dir }}/{{ neolink_release_name }}/neolink"
+  when:
+    - neolink_source == 'release'
+    - not ansible_check_mode
+
+# --- from a local build ---
+
+# On the controller, before anything is copied: the binary must be the one
+# whose checksum was reviewed and pinned. copy's own checksum is SHA-1 only.
+- name: Check the local neolink build against its pin
+  ansible.builtin.stat:
+    path: "{{ neolink_build_dir }}/neolink-{{ neolink_build_name }}"
+    checksum_algorithm: sha256
+  delegate_to: localhost
+  become: false
+  register: neolink_build_file
+  when: neolink_source == 'build'
+
+- name: Assert the local build exists and matches
+  ansible.builtin.assert:
+    that:
+      - neolink_build_file.stat.exists
+      - neolink_build_file.stat.checksum == neolink_build_sha256
+    fail_msg: >-
+      {{ neolink_build_dir }}/neolink-{{ neolink_build_name }} is
+      {{ 'missing: run `make neolink-build`' if not neolink_build_file.stat.exists
+         else 'sha256 ' ~ neolink_build_file.stat.checksum ~ ', not the pinned neolink_build_sha256' }}.
+    quiet: true
+  when: neolink_source == 'build'
+
+- name: Copy the local neolink build
+  ansible.builtin.copy:
+    src: "{{ neolink_build_dir }}/neolink-{{ neolink_build_name }}"
+    dest: "{{ neolink_install_dir }}/{{ neolink_release_name }}/neolink"
+    mode: "0755"
+  when:
+    - neolink_source == 'build'
+    - not ansible_check_mode
+
+# --- either way ---
 
 - name: Link the binary onto PATH
   ansible.builtin.file:
-    src: "{{ neolink_install_dir }}/{{ neolink_version }}/neolink"
+    src: "{{ neolink_install_dir }}/{{ neolink_release_name }}/neolink"
     dest: "{{ neolink_bin }}"
     state: link
     force: true
   when: not ansible_check_mode
   notify: Restart neolink
 
-# The tag is 0.6.3.rc.2, the binary says 0.6.3-rc.2.
+# The tag is 0.6.3.rc.2, the binary says 0.6.3-rc.2 (a local build too: the
+# patch suffix goes into the startup log line, not into --version).
 - name: Read back the installed neolink version
   ansible.builtin.command:
     cmd: "{{ neolink_bin }} --version"
@@ -152,7 +196,7 @@
 - name: Report the stream addresses
   ansible.builtin.debug:
     msg: >-
-      neolink {{ neolink_version }} serves
+      neolink {{ neolink_release_name }} serves
       {% for cam in neolink_cameras %}rtsp://{{ ansible_default_ipv4.address | default('LAN-IP') }}:{{ neolink_port }}/{{ cam.name }}/main{{ ', ' if not loop.last else '' }}{% endfor %}
       (and /sub for the low-resolution stream).
   when: not ansible_check_mode

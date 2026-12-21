@@ -137,6 +137,10 @@ cli-latest: ## Print current CLI-tool versions and checksums, for pinning
 	  echo "  $$t: $$(curl -sL https://github.com/starship/starship/releases/download/v$$V/starship-$$t-unknown-linux-musl.tar.gz.sha256)"; \
 	done
 
+neolink-build: ## Build patched neolink in Docker into builds/neolink/out
+	docker build --target out --output type=local,dest=builds/neolink/out builds/neolink
+	@cd builds/neolink/out && find . -name 'neolink-*' ! -name '*.buildinfo' -printf '%f\n' | xargs sha256sum
+
 talos-latest: ## Print current talosctl/omnictl versions and checksums, for pinning
 	@for r in siderolabs/talos:talosctl siderolabs/omni:omnictl; do \
 	  repo=$${r%%:*}; bin=$${r##*:}; \

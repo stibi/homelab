@@ -1,7 +1,22 @@
 ---
 # Overridden in inventory/group_vars/servers.yml.
 neolink_version: ""
-neolink_sha256: ""
+
+# Where the binary comes from:
+#   release: upstream's release zip from GitHub, checked against
+#            neolink_release_sha256
+#   build:   builds/neolink/out/neolink-<neolink_build_name>, made on the
+#            controller by `make neolink-build` (upstream tag plus local
+#            patches), checked against neolink_build_sha256 and copied over
+neolink_source: release
+neolink_release_sha256: ""
+neolink_build_name: ""
+neolink_build_sha256: ""
+neolink_build_dir: "{{ playbook_dir }}/../builds/neolink/out"
+
+# /opt/neolink/<this>: the build name carries the patch suffix, so a patched
+# and an unpatched binary of the same tag never share a directory.
+neolink_release_name: "{{ neolink_build_name if neolink_source == 'build' else neolink_version }}"
 
 # Cameras, set per host (inventory/host_vars/<host>/vars.yml). Each entry:
 #   name:     RTSP mount point, rtsp://<host>:8554/<name>/main

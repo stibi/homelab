@@ -108,6 +108,9 @@ shell_stow_packages:
   - worktrunk
   # Shared with the macOS laptop; it used to live in zsh-linux-zase-prace-vm.
   - starship
+  # Shared with the macOS laptop too, and moved out of zsh-linux-zase-prace-vm
+  # the same way. --restow replaces the link the move left dangling.
+  - hunk
 
 # Paths the stow package owns. A pre-existing *regular file* at any of these
 # would make stow abort, so the role moves it aside first.
